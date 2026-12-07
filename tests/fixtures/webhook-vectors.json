@@ -1,0 +1,123 @@
+{
+  "generated_by": "The NexaVoxa API's own signing and verifying functions, run at a fixed now: every header below is what the API sends, every verdict the API's own verifier's.",
+  "scheme": "X-NexaVoxa-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, '<t>.' + raw body)>",
+  "vectors": [
+    {
+      "name": "valid",
+      "secret": "whsec_sdk_test_vector_secret_not_real_0001",
+      "header": "t=1796346603,v1=136dcac5558b8de42a8162383362ec1c2ea44592492e44e875da96b7514ac56b",
+      "body_base64": "eyJpZCI6IndoZF83YzFlOWEzZjViMmQ4ZTQwNjFhMmIzYzQiLCJvYmplY3QiOiJldmVudCIsImV2ZW50IjoiY2FsbC5lbmRlZCIsImFwaV92ZXJzaW9uIjoiMjAyNi0wOS0wMSIsImNyZWF0ZWRfYXQiOiIyMDI2LTEyLTAyVDE1OjAyOjUyLjg4MTkwNyswMDowMCIsImRhdGEiOnsiaWQiOiJjYWxsXzhmM2ExYzJlOWI3ZDRmNjBhMWUyYzNkNCIsIm9iamVjdCI6ImNhbGwiLCJzdGF0dXMiOiJjb21wbGV0ZWQiLCJ0byI6IisxNDE1NTU1MDEwMCIsInN1bW1hcnkiOiJKb3NcdTAwZTkgY29uZmlybWVkIHRoZSBjbGVhbmluZyBcdTIwMTQgVHVlc2RheSBhdCAzcG0gXHUyNzEzIiwibWV0YWRhdGEiOnsiY3JtX2lkIjoibGVhZF8xMjMifX19",
+      "now": 1796346603,
+      "tolerance": 300,
+      "valid": true
+    },
+    {
+      "name": "valid_utf8_body",
+      "secret": "whsec_sdk_test_vector_secret_not_real_0001",
+      "header": "t=1796346603,v1=2ba032e64461fe04d5db14ac2afb30d205347d0c064beb67522feec44a9c221e",
+      "body_base64": "eyJpZCI6IndoZF83YzFlOWEzZjViMmQ4ZTQwNjFhMmIzYzQiLCJvYmplY3QiOiJldmVudCIsImV2ZW50IjoiY2FsbC5lbmRlZCIsImFwaV92ZXJzaW9uIjoiMjAyNi0wOS0wMSIsImNyZWF0ZWRfYXQiOiIyMDI2LTEyLTAyVDE1OjAyOjUyLjg4MTkwNyswMDowMCIsImRhdGEiOnsiaWQiOiJjYWxsXzhmM2ExYzJlOWI3ZDRmNjBhMWUyYzNkNCIsIm9iamVjdCI6ImNhbGwiLCJzdGF0dXMiOiJjb21wbGV0ZWQiLCJ0byI6IisxNDE1NTU1MDEwMCIsInN1bW1hcnkiOiJKb3PDqSBjb25maXJtZWQgdGhlIGNsZWFuaW5nIOKAlCBUdWVzZGF5IGF0IDNwbSDinJMiLCJtZXRhZGF0YSI6eyJjcm1faWQiOiJsZWFkXzEyMyJ9fX0=",
+      "now": 1796346603,
+      "tolerance": 300,
+      "valid": true
+    },
+    {
+      "name": "valid_at_tolerance_edge",
+      "secret": "whsec_sdk_test_vector_secret_not_real_0001",
+      "header": "t=1796346303,v1=f65e3489b258a3061d990f89c2b0bebfca3c9fce5986a9a482a60ed1f1cc478b",
+      "body_base64": "eyJpZCI6IndoZF83YzFlOWEzZjViMmQ4ZTQwNjFhMmIzYzQiLCJvYmplY3QiOiJldmVudCIsImV2ZW50IjoiY2FsbC5lbmRlZCIsImFwaV92ZXJzaW9uIjoiMjAyNi0wOS0wMSIsImNyZWF0ZWRfYXQiOiIyMDI2LTEyLTAyVDE1OjAyOjUyLjg4MTkwNyswMDowMCIsImRhdGEiOnsiaWQiOiJjYWxsXzhmM2ExYzJlOWI3ZDRmNjBhMWUyYzNkNCIsIm9iamVjdCI6ImNhbGwiLCJzdGF0dXMiOiJjb21wbGV0ZWQiLCJ0byI6IisxNDE1NTU1MDEwMCIsInN1bW1hcnkiOiJKb3NcdTAwZTkgY29uZmlybWVkIHRoZSBjbGVhbmluZyBcdTIwMTQgVHVlc2RheSBhdCAzcG0gXHUyNzEzIiwibWV0YWRhdGEiOnsiY3JtX2lkIjoibGVhZF8xMjMifX19",
+      "now": 1796346603,
+      "tolerance": 300,
+      "valid": true
+    },
+    {
+      "name": "valid_slightly_in_future",
+      "secret": "whsec_sdk_test_vector_secret_not_real_0001",
+      "header": "t=1796346723,v1=b30b305509f029ee4e93ae7bdbc9602be92b7cd04f07c77ffaa95dea5988f12e",
+      "body_base64": "eyJpZCI6IndoZF83YzFlOWEzZjViMmQ4ZTQwNjFhMmIzYzQiLCJvYmplY3QiOiJldmVudCIsImV2ZW50IjoiY2FsbC5lbmRlZCIsImFwaV92ZXJzaW9uIjoiMjAyNi0wOS0wMSIsImNyZWF0ZWRfYXQiOiIyMDI2LTEyLTAyVDE1OjAyOjUyLjg4MTkwNyswMDowMCIsImRhdGEiOnsiaWQiOiJjYWxsXzhmM2ExYzJlOWI3ZDRmNjBhMWUyYzNkNCIsIm9iamVjdCI6ImNhbGwiLCJzdGF0dXMiOiJjb21wbGV0ZWQiLCJ0byI6IisxNDE1NTU1MDEwMCIsInN1bW1hcnkiOiJKb3NcdTAwZTkgY29uZmlybWVkIHRoZSBjbGVhbmluZyBcdTIwMTQgVHVlc2RheSBhdCAzcG0gXHUyNzEzIiwibWV0YWRhdGEiOnsiY3JtX2lkIjoibGVhZF8xMjMifX19",
+      "now": 1796346603,
+      "tolerance": 300,
+      "valid": true
+    },
+    {
+      "name": "tampered_body",
+      "secret": "whsec_sdk_test_vector_secret_not_real_0001",
+      "header": "t=1796346603,v1=136dcac5558b8de42a8162383362ec1c2ea44592492e44e875da96b7514ac56b",
+      "body_base64": "eyJpZCI6IndoZF83YzFlOWEzZjViMmQ4ZTQwNjFhMmIzYzQiLCJvYmplY3QiOiJldmVudCIsImV2ZW50IjoiY2FsbC5lbmRlZCIsImFwaV92ZXJzaW9uIjoiMjAyNi0wOS0wMSIsImNyZWF0ZWRfYXQiOiIyMDI2LTEyLTAyVDE1OjAyOjUyLjg4MTkwNyswMDowMCIsImRhdGEiOnsiaWQiOiJjYWxsXzhmM2ExYzJlOWI3ZDRmNjBhMWUyYzNkNCIsIm9iamVjdCI6ImNhbGwiLCJzdGF0dXMiOiJmYWlsZWQiLCJ0byI6IisxNDE1NTU1MDEwMCIsInN1bW1hcnkiOiJKb3NcdTAwZTkgY29uZmlybWVkIHRoZSBjbGVhbmluZyBcdTIwMTQgVHVlc2RheSBhdCAzcG0gXHUyNzEzIiwibWV0YWRhdGEiOnsiY3JtX2lkIjoibGVhZF8xMjMifX19",
+      "now": 1796346603,
+      "tolerance": 300,
+      "valid": false
+    },
+    {
+      "name": "wrong_secret",
+      "secret": "whsec_sdk_test_vector_secret_not_real_0001",
+      "header": "t=1796346603,v1=96cbc76e0aba016175eac6106776acb8ee90572652b7abd03fd7fbd55ad72ee9",
+      "body_base64": "eyJpZCI6IndoZF83YzFlOWEzZjViMmQ4ZTQwNjFhMmIzYzQiLCJvYmplY3QiOiJldmVudCIsImV2ZW50IjoiY2FsbC5lbmRlZCIsImFwaV92ZXJzaW9uIjoiMjAyNi0wOS0wMSIsImNyZWF0ZWRfYXQiOiIyMDI2LTEyLTAyVDE1OjAyOjUyLjg4MTkwNyswMDowMCIsImRhdGEiOnsiaWQiOiJjYWxsXzhmM2ExYzJlOWI3ZDRmNjBhMWUyYzNkNCIsIm9iamVjdCI6ImNhbGwiLCJzdGF0dXMiOiJjb21wbGV0ZWQiLCJ0byI6IisxNDE1NTU1MDEwMCIsInN1bW1hcnkiOiJKb3NcdTAwZTkgY29uZmlybWVkIHRoZSBjbGVhbmluZyBcdTIwMTQgVHVlc2RheSBhdCAzcG0gXHUyNzEzIiwibWV0YWRhdGEiOnsiY3JtX2lkIjoibGVhZF8xMjMifX19",
+      "now": 1796346603,
+      "tolerance": 300,
+      "valid": false
+    },
+    {
+      "name": "too_old",
+      "secret": "whsec_sdk_test_vector_secret_not_real_0001",
+      "header": "t=1796346302,v1=dd59b858da8a541dc7971db6094b75a736ec6d9ed83ad19d2ac35de8ca429955",
+      "body_base64": "eyJpZCI6IndoZF83YzFlOWEzZjViMmQ4ZTQwNjFhMmIzYzQiLCJvYmplY3QiOiJldmVudCIsImV2ZW50IjoiY2FsbC5lbmRlZCIsImFwaV92ZXJzaW9uIjoiMjAyNi0wOS0wMSIsImNyZWF0ZWRfYXQiOiIyMDI2LTEyLTAyVDE1OjAyOjUyLjg4MTkwNyswMDowMCIsImRhdGEiOnsiaWQiOiJjYWxsXzhmM2ExYzJlOWI3ZDRmNjBhMWUyYzNkNCIsIm9iamVjdCI6ImNhbGwiLCJzdGF0dXMiOiJjb21wbGV0ZWQiLCJ0byI6IisxNDE1NTU1MDEwMCIsInN1bW1hcnkiOiJKb3NcdTAwZTkgY29uZmlybWVkIHRoZSBjbGVhbmluZyBcdTIwMTQgVHVlc2RheSBhdCAzcG0gXHUyNzEzIiwibWV0YWRhdGEiOnsiY3JtX2lkIjoibGVhZF8xMjMifX19",
+      "now": 1796346603,
+      "tolerance": 300,
+      "valid": false
+    },
+    {
+      "name": "too_far_in_future",
+      "secret": "whsec_sdk_test_vector_secret_not_real_0001",
+      "header": "t=1796346904,v1=4562e74fe28e12d6f6151725d739bbafadab7b5b015dff184fe83ce67c110c74",
+      "body_base64": "eyJpZCI6IndoZF83YzFlOWEzZjViMmQ4ZTQwNjFhMmIzYzQiLCJvYmplY3QiOiJldmVudCIsImV2ZW50IjoiY2FsbC5lbmRlZCIsImFwaV92ZXJzaW9uIjoiMjAyNi0wOS0wMSIsImNyZWF0ZWRfYXQiOiIyMDI2LTEyLTAyVDE1OjAyOjUyLjg4MTkwNyswMDowMCIsImRhdGEiOnsiaWQiOiJjYWxsXzhmM2ExYzJlOWI3ZDRmNjBhMWUyYzNkNCIsIm9iamVjdCI6ImNhbGwiLCJzdGF0dXMiOiJjb21wbGV0ZWQiLCJ0byI6IisxNDE1NTU1MDEwMCIsInN1bW1hcnkiOiJKb3NcdTAwZTkgY29uZmlybWVkIHRoZSBjbGVhbmluZyBcdTIwMTQgVHVlc2RheSBhdCAzcG0gXHUyNzEzIiwibWV0YWRhdGEiOnsiY3JtX2lkIjoibGVhZF8xMjMifX19",
+      "now": 1796346603,
+      "tolerance": 300,
+      "valid": false
+    },
+    {
+      "name": "old_but_wide_tolerance",
+      "secret": "whsec_sdk_test_vector_secret_not_real_0001",
+      "header": "t=1796343003,v1=9d444ff9fe18e6e40061b7b9c276680585a3a5ac1e22b9d951c3162e076a6c5f",
+      "body_base64": "eyJpZCI6IndoZF83YzFlOWEzZjViMmQ4ZTQwNjFhMmIzYzQiLCJvYmplY3QiOiJldmVudCIsImV2ZW50IjoiY2FsbC5lbmRlZCIsImFwaV92ZXJzaW9uIjoiMjAyNi0wOS0wMSIsImNyZWF0ZWRfYXQiOiIyMDI2LTEyLTAyVDE1OjAyOjUyLjg4MTkwNyswMDowMCIsImRhdGEiOnsiaWQiOiJjYWxsXzhmM2ExYzJlOWI3ZDRmNjBhMWUyYzNkNCIsIm9iamVjdCI6ImNhbGwiLCJzdGF0dXMiOiJjb21wbGV0ZWQiLCJ0byI6IisxNDE1NTU1MDEwMCIsInN1bW1hcnkiOiJKb3NcdTAwZTkgY29uZmlybWVkIHRoZSBjbGVhbmluZyBcdTIwMTQgVHVlc2RheSBhdCAzcG0gXHUyNzEzIiwibWV0YWRhdGEiOnsiY3JtX2lkIjoibGVhZF8xMjMifX19",
+      "now": 1796346603,
+      "tolerance": 7200,
+      "valid": true
+    },
+    {
+      "name": "timestamp_swapped",
+      "secret": "whsec_sdk_test_vector_secret_not_real_0001",
+      "header": "t=1796346602,v1=136dcac5558b8de42a8162383362ec1c2ea44592492e44e875da96b7514ac56b",
+      "body_base64": "eyJpZCI6IndoZF83YzFlOWEzZjViMmQ4ZTQwNjFhMmIzYzQiLCJvYmplY3QiOiJldmVudCIsImV2ZW50IjoiY2FsbC5lbmRlZCIsImFwaV92ZXJzaW9uIjoiMjAyNi0wOS0wMSIsImNyZWF0ZWRfYXQiOiIyMDI2LTEyLTAyVDE1OjAyOjUyLjg4MTkwNyswMDowMCIsImRhdGEiOnsiaWQiOiJjYWxsXzhmM2ExYzJlOWI3ZDRmNjBhMWUyYzNkNCIsIm9iamVjdCI6ImNhbGwiLCJzdGF0dXMiOiJjb21wbGV0ZWQiLCJ0byI6IisxNDE1NTU1MDEwMCIsInN1bW1hcnkiOiJKb3NcdTAwZTkgY29uZmlybWVkIHRoZSBjbGVhbmluZyBcdTIwMTQgVHVlc2RheSBhdCAzcG0gXHUyNzEzIiwibWV0YWRhdGEiOnsiY3JtX2lkIjoibGVhZF8xMjMifX19",
+      "now": 1796346603,
+      "tolerance": 300,
+      "valid": false
+    },
+    {
+      "name": "missing_v1",
+      "secret": "whsec_sdk_test_vector_secret_not_real_0001",
+      "header": "t=1796346603",
+      "body_base64": "eyJpZCI6IndoZF83YzFlOWEzZjViMmQ4ZTQwNjFhMmIzYzQiLCJvYmplY3QiOiJldmVudCIsImV2ZW50IjoiY2FsbC5lbmRlZCIsImFwaV92ZXJzaW9uIjoiMjAyNi0wOS0wMSIsImNyZWF0ZWRfYXQiOiIyMDI2LTEyLTAyVDE1OjAyOjUyLjg4MTkwNyswMDowMCIsImRhdGEiOnsiaWQiOiJjYWxsXzhmM2ExYzJlOWI3ZDRmNjBhMWUyYzNkNCIsIm9iamVjdCI6ImNhbGwiLCJzdGF0dXMiOiJjb21wbGV0ZWQiLCJ0byI6IisxNDE1NTU1MDEwMCIsInN1bW1hcnkiOiJKb3NcdTAwZTkgY29uZmlybWVkIHRoZSBjbGVhbmluZyBcdTIwMTQgVHVlc2RheSBhdCAzcG0gXHUyNzEzIiwibWV0YWRhdGEiOnsiY3JtX2lkIjoibGVhZF8xMjMifX19",
+      "now": 1796346603,
+      "tolerance": 300,
+      "valid": false
+    },
+    {
+      "name": "missing_t",
+      "secret": "whsec_sdk_test_vector_secret_not_real_0001",
+      "header": "v1=136dcac5558b8de42a8162383362ec1c2ea44592492e44e875da96b7514ac56b",
+      "body_base64": "eyJpZCI6IndoZF83YzFlOWEzZjViMmQ4ZTQwNjFhMmIzYzQiLCJvYmplY3QiOiJldmVudCIsImV2ZW50IjoiY2FsbC5lbmRlZCIsImFwaV92ZXJzaW9uIjoiMjAyNi0wOS0wMSIsImNyZWF0ZWRfYXQiOiIyMDI2LTEyLTAyVDE1OjAyOjUyLjg4MTkwNyswMDowMCIsImRhdGEiOnsiaWQiOiJjYWxsXzhmM2ExYzJlOWI3ZDRmNjBhMWUyYzNkNCIsIm9iamVjdCI6ImNhbGwiLCJzdGF0dXMiOiJjb21wbGV0ZWQiLCJ0byI6IisxNDE1NTU1MDEwMCIsInN1bW1hcnkiOiJKb3NcdTAwZTkgY29uZmlybWVkIHRoZSBjbGVhbmluZyBcdTIwMTQgVHVlc2RheSBhdCAzcG0gXHUyNzEzIiwibWV0YWRhdGEiOnsiY3JtX2lkIjoibGVhZF8xMjMifX19",
+      "now": 1796346603,
+      "tolerance": 300,
+      "valid": false
+    },
+    {
+      "name": "garbage_header",
+      "secret": "whsec_sdk_test_vector_secret_not_real_0001",
+      "header": "not a signature",
+      "body_base64": "eyJpZCI6IndoZF83YzFlOWEzZjViMmQ4ZTQwNjFhMmIzYzQiLCJvYmplY3QiOiJldmVudCIsImV2ZW50IjoiY2FsbC5lbmRlZCIsImFwaV92ZXJzaW9uIjoiMjAyNi0wOS0wMSIsImNyZWF0ZWRfYXQiOiIyMDI2LTEyLTAyVDE1OjAyOjUyLjg4MTkwNyswMDowMCIsImRhdGEiOnsiaWQiOiJjYWxsXzhmM2ExYzJlOWI3ZDRmNjBhMWUyYzNkNCIsIm9iamVjdCI6ImNhbGwiLCJzdGF0dXMiOiJjb21wbGV0ZWQiLCJ0byI6IisxNDE1NTU1MDEwMCIsInN1bW1hcnkiOiJKb3NcdTAwZTkgY29uZmlybWVkIHRoZSBjbGVhbmluZyBcdTIwMTQgVHVlc2RheSBhdCAzcG0gXHUyNzEzIiwibWV0YWRhdGEiOnsiY3JtX2lkIjoibGVhZF8xMjMifX19",
+      "now": 1796346603,
+      "tolerance": 300,
+      "valid": false
+    }
+  ]
+}

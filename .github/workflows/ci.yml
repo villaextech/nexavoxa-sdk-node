@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Actions are pinned to full commit SHAs (the version is in the comment). To update one, resolve
+# the new tag with `gh api repos/<owner>/<repo>/git/ref/tags/<tag>` (and, for an annotated tag,
+# `gh api repos/<owner>/<repo>/git/tags/<sha>`), and change it here and in publish.yml.
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [18, 20, 22, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Type check
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Unit and contract tests
+        run: npx vitest run tests/unit
+      - name: Build
+        run: npm run build
+
+  package:
+    name: Package checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.23.0
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Generated types match the spec
+        run: |
+          npm run gen:types
+          git diff --exit-code -- src/generated/openapi.ts
+      - name: Build
+        run: npm run build
+      - name: No static node imports in the build (it must load in any runtime)
+        run: |
+          if grep -nE "from ['\"]node:|require\(['\"]node:" dist/index.js dist/index.cjs; then
+            echo "::error::dist imports a node: module at load time"
+            exit 1
+          fi
+      - name: Are the types wrong (attw)
+        run: npx attw --pack .
+      - name: publint
+        run: npx publint --strict
+      - name: Install the packed tarball and use it (CJS, ESM, TypeScript)
+        run: npm run smoke

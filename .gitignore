@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+# Local e2e config (holds local test keys)
+e2e.local.json
+.env
+.env.*

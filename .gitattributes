@@ -1,0 +1,2 @@
+# Keep LF everywhere: the webhook test vectors and the generated-types check compare bytes.
+* text=auto eol=lf
