@@ -4,7 +4,7 @@
  * backoff), that retries are bounded, and that a retried write keeps its Idempotency-Key and
  * its exact bytes.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   APIConnectionError,
   APITimeoutError,
@@ -17,7 +17,15 @@ import {
   RateLimitError,
 } from "../../src/index";
 import { shouldRetry } from "../../src/client";
+import { randomUUID } from "../../src/core/runtime";
 import { BASE, TEST_KEY, errorResponse, jsonResponse, makeClient, type Recorded } from "./helpers";
+
+beforeAll(async () => {
+  // Node 18 has no global `crypto`: the first Idempotency-Key loads node:crypto with a dynamic
+  // import, which takes a turn of the real event loop. Load it now, so a write is sent within
+  // one flush of the fake clock on every supported Node version, as the tests below expect.
+  await randomUUID();
+});
 
 beforeEach(() => {
   vi.useFakeTimers();
