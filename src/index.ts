@@ -32,6 +32,7 @@ export {
   type FieldError,
 } from "./core/errors";
 export { Page, PagePromise, type PageBody } from "./core/pagination";
+export { EventStream, EventStreamPromise } from "./core/streaming";
 export { type Uploadable } from "./core/uploads";
 export {
   DEFAULT_TOLERANCE_SECONDS,

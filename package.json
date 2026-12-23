@@ -1,6 +1,6 @@
 {
   "name": "nexavoxa",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The official TypeScript and JavaScript library for the NexaVoxa voice agent API.",
   "license": "MIT",
   "author": "NexaVoxa",

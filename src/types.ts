@@ -15,11 +15,16 @@ type Schemas = components["schemas"];
 /** An ISO 8601 date-time string, as the API sends it. */
 export type Timestamp = string;
 
-/** A list response. Lists that page also carry `has_more`. */
+/**
+ * A list response. Lists that page also carry `has_more`, and `next_starting_after`: what to
+ * send as `starting_after` for the next page (null on the last page). Iterating a list sends it
+ * for you.
+ */
 export interface ListResponse<Item> {
   object: "list";
   data: Item[];
   has_more?: boolean;
+  next_starting_after?: string | number | null;
   [key: string]: unknown;
 }
 
@@ -49,6 +54,17 @@ export type CampaignContact = Schemas["CampaignContact"];
 export type PhoneNumberRegisterParams = Schemas["PhoneNumberCreate"];
 export type PhoneNumberPurchaseParams = Schemas["NumberPurchase"];
 export type PhoneNumberAssignParams = Schemas["PhoneNumberAssign"];
+export type PhoneNumberUpdateParams = Schemas["PhoneNumberUpdate"];
+export type InboundConfigTestParams = Schemas["InboundConfigTest"];
+export type SipTrunkCreateParams = Schemas["SipTrunkCreate"];
+export type CallSayParams = Schemas["CallSay"];
+export type CallTransferParams = Schemas["CallTransfer"];
+export type CallMuteParams = Schemas["CallMute"];
+export type MessageSendParams = Schemas["MessageCreate"];
+export type ContactCreateParams = Schemas["ContactCreate"];
+export type ContactUpdateParams = Schemas["ContactUpdate"];
+export type ConversationReplyParams = Schemas["ConversationReply"];
+export type ConversationReadParams = Schemas["ConversationRead"];
 export type KnowledgeBaseCreateParams = Schemas["KnowledgeBaseCreate"];
 export type DocumentAddParams = Schemas["KnowledgeBaseDocumentCreate"];
 export type WebhookEndpointCreateParams = Schemas["WebhookEndpointCreate"];
@@ -115,6 +131,52 @@ export interface DeliveryListParams extends PageParams<string> {
   /** Only deliveries in this state. */
   status?: "pending" | "succeeded" | "failed" | null;
 }
+
+/** Where to pick up a call's events: after the event with this `id`. */
+export interface CallEventsParams {
+  /**
+   * The `id` of the last event you handled (`stream.lastEventId`), sent as `Last-Event-ID`: the
+   * stream starts after it. Left out, it starts from the beginning of the call.
+   */
+  lastEventId?: string | null;
+}
+
+export type MessageDirection = "inbound" | "outbound";
+export type MessageStatus = "received" | "queued" | "sent" | "delivered" | "failed";
+
+export interface MessageListParams extends PageParams<number> {
+  /** Only texts to or from this person, in E.164 (the `+` is encoded for you). */
+  number?: string | null;
+  /** `inbound` for texts you received, `outbound` for texts you sent. */
+  direction?: MessageDirection | null;
+  /** Only texts with this status. */
+  status?: MessageStatus | null;
+  /** Only texts sent or received after this time: ISO 8601 (no offset means UTC), or a Date. */
+  created_after?: string | Date | null;
+  /** Only texts sent or received before this time: ISO 8601, or a Date. */
+  created_before?: string | Date | null;
+}
+
+export interface OptOutStatusParams {
+  /** The number to check, in E.164 (the `+` is encoded for you). */
+  number: string;
+}
+
+export type ContactStatus = "new" | "active" | "customer" | "lost";
+
+export interface ContactListParams extends PageParams<number> {
+  /** Part of a name, an email address or a tag, or at least three digits of the number. */
+  search?: string | null;
+  /** Only contacts with this status. */
+  status?: ContactStatus | null;
+  /** Also list website-chat visitors who left neither a number nor an email. Default false. */
+  include_visitors?: boolean;
+}
+
+/** Conversations page by an opaque `next_starting_after`, sent back exactly as it came. */
+export type ConversationListParams = PageParams<string>;
+/** A conversation's `items` page by `items.next_starting_after`, sent back as it came. */
+export type ConversationItemListParams = PageParams<string>;
 
 export interface AvailableNumberSearchParams {
   /** ISO 3166 country code, e.g. `US`. Default `US`. */
@@ -342,6 +404,61 @@ export interface CallRecording {
   [key: string]: unknown;
 }
 
+/**
+ * What a live call command (`end`, `say`, `transfer`, `mute`, `unmute`) did. `status` is `done`,
+ * or `started` for what takes a while (ending, transferring, speaking); `id` is the `command_id`
+ * of the matching `command.result` event.
+ */
+export interface CallAction {
+  /** The command's id (`cmd_...`). */
+  id: string;
+  object: "call_action";
+  call_id: string;
+  action: "end" | "say" | "transfer" | "mute" | "unmute" | string;
+  status: "done" | "started" | string;
+  agent_muted: boolean;
+  caller_muted: boolean;
+  sandbox: boolean;
+  [key: string]: unknown;
+}
+
+/** The kinds of event a live call sends. New kinds can be added: ignore one you do not know. */
+export type CallEventType =
+  | "call.status"
+  | "transcript"
+  | "agent.state"
+  | "tool.started"
+  | "tool.finished"
+  | "mute.changed"
+  | "call.transfer"
+  | "command.result"
+  | "call.ended";
+
+/**
+ * One event of a live call, from `calls.events`. `data` depends on `event`:
+ *
+ * - `call.status`: `status` (`queued` or `in_progress`);
+ * - `transcript`: `segment_id`, `role` (`assistant` or `user`), `text`, `final`, `interrupted`.
+ *   A caller's turn can come in parts with the same `segment_id`, each replacing the one
+ *   before, until `final: true`. Put turns in order by `created_at`, when the turn began;
+ * - `agent.state`: `state` (`initializing`, `idle`, `listening`, `thinking`, `speaking`);
+ * - `tool.started`: `tool_call_id`, `name`; `tool.finished`: the same and `status`;
+ * - `mute.changed`: `agent_muted`, `caller_muted`;
+ * - `call.transfer`: `status` (`started`, `completed` or `failed`);
+ * - `command.result`: `command_id`, `action`, `ok`, `error_code`;
+ * - `call.ended`, always the last: `status`, `disconnect_reason`.
+ */
+export interface CallEvent<Data = Record<string, unknown>> {
+  /** The event's id: what `lastEventId` resumes after. */
+  id: string;
+  object: "event";
+  event: CallEventType | string;
+  call_id: string;
+  created_at: Timestamp;
+  data: Data;
+  [key: string]: unknown;
+}
+
 /** A browser call: hand `url` and `token` to livekit-client in the page. */
 export interface WebCall {
   id: string;
@@ -421,6 +538,36 @@ export interface PhoneNumber {
   provider: string | null;
   status: string | null;
   last_inbound_at: Timestamp | null;
+  /** The inbound config webhook that picks the agent for each call, or null. */
+  inbound_config_url?: string | null;
+  /** Why the webhook last failed (the number's own agent answered instead), or null. */
+  inbound_config_last_error?: string | null;
+  inbound_config_last_error_at?: Timestamp | null;
+  /**
+   * The webhook's signing secret: only in the answer of the `update` that first sets
+   * `inbound_config_url`, and of `rotateInboundConfigSecret`, shown once.
+   */
+  inbound_config_secret?: string;
+  [key: string]: unknown;
+}
+
+/** What `phoneNumbers.testInboundConfig` found: what a real call would have done. */
+export interface InboundConfigTestResult {
+  object: "inbound_config_test";
+  /** Whether your server answered usably. */
+  ok: boolean;
+  /** Why not, when `ok` is false: the number's own agent would answer. */
+  error: string | null;
+  /** The agent that would answer. */
+  agent_id: number | null;
+  contact_name: string | null;
+  variables: Record<string, unknown> | null;
+  overrides: Record<string, unknown> | null;
+  /** The HTTP status your server answered with. */
+  response_status: number | null;
+  duration_ms: number | null;
+  /** The signed sample sent to your server (`data.test` is true). */
+  request: WebhookEvent;
   [key: string]: unknown;
 }
 
@@ -451,6 +598,193 @@ export interface PurchasedNumber {
 export type ReplyStatus = Schemas["ReplyStatusResponse"] & { [key: string]: unknown };
 export type ReplyNumberStatus = Schemas["ReplyNumberStatus"];
 export type EnableRepliesResult = Schemas["EnableRepliesResponse"] & { [key: string]: unknown };
+
+// ---------------------------------------------------------------------------------------------
+// SIP trunks
+// ---------------------------------------------------------------------------------------------
+
+/** An outbound SIP trunk: what `from_trunk_id` names. Its password is never returned. */
+export interface SipTrunk {
+  /** The trunk id (`ST_...`). */
+  id: string;
+  object: "sip_trunk";
+  name: string;
+  /** Your provider's SIP host. */
+  address: string;
+  numbers: string[];
+  auth_username: string | null;
+  has_password: boolean;
+  [key: string]: unknown;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Messages
+// ---------------------------------------------------------------------------------------------
+
+/** A text message, sent or received. */
+export interface Message {
+  id: number;
+  object: "message";
+  /** `sms` here; website chat, Facebook and Instagram in a conversation's items. */
+  channel: "sms" | "widget" | "facebook" | "instagram" | string;
+  direction: MessageDirection | string;
+  from: string | null;
+  to: string | null;
+  contact_id: number | null;
+  /** Empty once your data-retention period has removed the words. */
+  body: string;
+  /** `queued`, `sent`, `delivered` or `failed` for a text you sent; `received` for one you got. */
+  status: MessageStatus | string;
+  /** Why it failed: `code` is Twilio's error code, `message` is the API's. */
+  error: { code: string | number | null; message: string | null; [key: string]: unknown } | null;
+  /**
+   * What sent it, such as `owner` (sent with `messages.send`) or `inbox` (a conversation
+   * reply); null for a text you received.
+   */
+  source: string | null;
+  /** A sandbox key's simulated message: nothing was sent or stored. */
+  sandbox: boolean;
+  created_at: Timestamp;
+  [key: string]: unknown;
+}
+
+/** Whether a number replied STOP to you. Only they can undo it, by texting START. */
+export interface OptOutStatus {
+  object: "opt_out_status";
+  number: string;
+  opted_out: boolean;
+  opted_out_at: Timestamp | null;
+  [key: string]: unknown;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Contacts
+// ---------------------------------------------------------------------------------------------
+
+/** Someone who called, texted or wrote to you, or whom you added. */
+export interface Contact {
+  id: number;
+  object: "contact";
+  name: string | null;
+  /** Always set: the name, else the number, else the email. */
+  display_name: string;
+  phone: string | null;
+  email: string | null;
+  status: ContactStatus | string;
+  /** How they came: `call`, `manual` and so on. */
+  source: string | null;
+  tags: string[];
+  /** True after they replied STOP. */
+  sms_opted_out: boolean;
+  sms_opted_out_at: Timestamp | null;
+  call_count: number;
+  first_seen_at: Timestamp | null;
+  last_seen_at: Timestamp | null;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+  /** Not in lists: `contacts.get`, `create` and `update` only. */
+  notes?: string | null;
+  /**
+   * `contacts.create` only: true when it was added, false when you already had them (it is
+   * returned unchanged).
+   */
+  created?: boolean;
+  [key: string]: unknown;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Conversations
+// ---------------------------------------------------------------------------------------------
+
+/** The contact a conversation is with. */
+export interface ConversationContact {
+  id: number;
+  name: string | null;
+  display_name: string;
+  phone: string | null;
+  email: string | null;
+  status: ContactStatus | string;
+  sms_opted_out: boolean;
+  [key: string]: unknown;
+}
+
+/** Where you can answer in a conversation, and why not. */
+export interface ReplyChannel {
+  channel: "sms" | "widget" | "facebook" | "instagram" | string;
+  can_reply: boolean;
+  reason: string | null;
+  [key: string]: unknown;
+}
+
+/** A call in a conversation. The content is left out where you may not open the call. */
+export interface ConversationCall {
+  /** Null when `calls.get` would not show you the call. */
+  id: string | null;
+  agent_name: string | null;
+  duration_secs: number | null;
+  outcome: CallOutcomeValue | string | null;
+  /** False: the summary, the caller's words and the recording are left out. */
+  content_visible: boolean;
+  outcome_detail?: string | null;
+  summary?: string | null;
+  caller_said?: string | null;
+  has_recording?: boolean;
+  [key: string]: unknown;
+}
+
+/**
+ * One thing in a conversation. `type` says which of `message` (a text, website chat, Facebook
+ * or Instagram message), `call`, `missed_call` or `note` (your team's own, never sent) is set.
+ */
+export interface ConversationItem {
+  object: "conversation_item";
+  type: "message" | "call" | "missed_call" | "note" | string;
+  created_at: Timestamp;
+  message: Message | null;
+  call: ConversationCall | null;
+  missed_call: { id: number; reason: string | null; texted_back: boolean; [key: string]: unknown } | null;
+  note: { id: number; body: string; author: string | null; [key: string]: unknown } | null;
+  [key: string]: unknown;
+}
+
+/**
+ * Everything between you and one contact. Its `id` is the contact's id. Lists carry
+ * `last_item`; `conversations.get` adds where you can reply and a page of `items`.
+ */
+export interface Conversation {
+  id: number;
+  object: "conversation";
+  contact: ConversationContact;
+  /** What they sent or rang about since it was last marked read. */
+  unread_count: number;
+  /** `conversations.list` only: the newest thing in it. */
+  last_item?: {
+    type: string;
+    channel: string | null;
+    direction: string | null;
+    preview: string | null;
+    created_at: Timestamp;
+    [key: string]: unknown;
+  } | null;
+  /** `conversations.get` only. */
+  last_read_at?: Timestamp | null;
+  /** `conversations.get` only: send it to `markRead` as `up_to`. */
+  read_up_to?: Timestamp | null;
+  reply_channels?: ReplyChannel[];
+  default_channel?: string | null;
+  /** `conversations.get` only: newest first, one page (`conversations.items` walks them all). */
+  items?: ListResponse<ConversationItem>;
+  [key: string]: unknown;
+}
+
+/** What `conversations.markRead` left unread. */
+export interface ConversationReadResult {
+  id: number;
+  object: "conversation";
+  unread_count: number;
+  last_read_at: Timestamp | null;
+  [key: string]: unknown;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Knowledge bases
