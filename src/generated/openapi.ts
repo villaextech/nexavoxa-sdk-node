@@ -158,7 +158,7 @@ export interface paths {
          * Get a call: status, cost, transcript, captured data
          * @description Status, duration, outcome, the transcript, summary, sentiment and captured data, what it cost (`cost`, with a `breakdown` by component) and what it was personalised with. `has_recording` says whether `GET /v1/calls/{call_id}/recording` has audio to give.
          *
-         *     **`status`** is `queued` until the call has a result, and a live call is still `queued`: its result is written when it ends. Then it is `completed` or `failed`. **`error`** says why a call failed before it had a result: a message when it could not be placed, or `not_connected` when it was placed but never connected (no live call and no result 10 minutes after it was placed; it becomes `failed` within about 10 more minutes, with a `call.failed` webhook).
+         *     **`status`** is `queued` from when the call is placed and while it rings, `in_progress` once the other party is on the line, and `completed` or `failed` when it has ended and its result is saved. `GET /v1/calls/{call_id}/events` follows a call live. **`error`** says why a call failed before it had a result: a message when it could not be placed, or `not_connected` when it was placed but never connected (no live call and no result 10 minutes after it was placed; it becomes `failed` within about 10 more minutes, with a `call.failed` webhook).
          *
          *     **`cost_cents` and `cost`** are null together, and only while the charge can still change: while the call is queued or in progress, and after it ends until it is priced (a few minutes later). Once charged, `cost_cents` is what your balance was charged and `cost` breaks it down. A call that charges nothing shows `0` and a zero `cost` (`billed: false`, empty `breakdown`): a sandbox call, a call that never connected or could not be placed, a dial that failed before any usage, and any call still uncharged 24 hours after it ended.
          *
@@ -702,7 +702,8 @@ export interface paths {
          *     Refusals, in the order they are checked: ``rate_limited`` (429, per IP),
          *     ``payload_too_large`` (413, over 4 KB), ``not_found`` (404, unknown key),
          *     ``forbidden`` (403, an Origin the key does not allow, or a switched-off key),
-         *     ``validation_error`` (422), ``captcha_failed`` (403, the key's Turnstile is
+         *     ``invalid_version`` or ``unsupported_version`` (400, the ``X-NexaVoxa-Version``
+         *     header), ``validation_error`` (422), ``captcha_failed`` (403, the key's Turnstile is
          *     on and the token is missing, refused, or solved on another website),
          *     ``rate_limited`` (429, the key's per-minute or daily cap), ``concurrency_limit`` (429),
          *     ``not_found`` (404, the agent is no longer the key owner's),
@@ -777,6 +778,190 @@ export interface paths {
          *     Requires the `agents:write` scope.
          */
         patch: operations["update_web_call_key_v1_agents__agent_id__web_keys__key_id__patch"];
+        trace?: never;
+    };
+    "/v1/calls/{call_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hang up a live call
+         * @description Ends the call at once, even in the middle of a sentence. Also stops a call that is
+         *     still ringing.
+         *
+         *     To say goodbye first, use `POST /v1/calls/{call_id}/say` with `end_after`. Ending a call
+         *     that is already hanging up succeeds; once it is over the answer is a 409 `call_not_live`.
+         *
+         *     Requires the `calls:write` scope.
+         */
+        post: operations["end_call_v1_calls__call_id__end_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/calls/{call_id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transfer a live call
+         * @description Passes the caller to a phone number or SIP address. The agent leaves the call when
+         *     they are connected.
+         *
+         *     Answers as soon as the transfer has started. How it went is a `call.transfer` event
+         *     (`completed` or `failed`) on `GET /v1/calls/{call_id}/events`; after a transfer that
+         *     failed, the agent is still on the call. Phone calls only: a browser call is a 409
+         *     `cannot_transfer`.
+         *
+         *     Requires the `calls:write` scope.
+         */
+        post: operations["transfer_call_v1_calls__call_id__transfer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/calls/{call_id}/say": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Have the agent say something on a live call
+         * @description The agent says `text` and the conversation goes on from there; it stays in the
+         *     transcript.
+         *
+         *     Answers once the line is queued, not once it has been said. Agents on a speech-to-speech
+         *     model (such as Gemini Live) are asked to say exactly these words and can now and then
+         *     vary them slightly; all other agents say them as written. 409 `agent_muted` while the
+         *     agent is muted.
+         *
+         *     Requires the `calls:write` scope.
+         */
+        post: operations["say_on_call_v1_calls__call_id__say_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/calls/{call_id}/mute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mute the agent or the caller
+         * @description A muted agent keeps listening, so the transcript goes on, but says nothing until it
+         *     is unmuted. With `target: "caller"` the agent no longer hears the caller, and nothing the
+         *     caller says in the meantime is in the transcript.
+         *
+         *     While either side is muted the call is not ended for silence. The agent's maximum call
+         *     length still applies, and the call is still billed. Muting twice changes nothing.
+         *
+         *     Requires the `calls:write` scope.
+         */
+        post: operations["mute_call_v1_calls__call_id__mute_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/calls/{call_id}/unmute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unmute the agent or the caller
+         * @description Undoes `mute` for the same `target`. The agent does not answer what was said in the
+         *     meantime; it speaks again from the caller's next turn, or with
+         *     `POST /v1/calls/{call_id}/say`.
+         *
+         *     Requires the `calls:write` scope.
+         */
+        post: operations["unmute_call_v1_calls__call_id__unmute_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/calls/{call_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow a live call as it happens
+         * @description A `text/event-stream` of what happens on the call: it starts with everything since the
+         *     call began, carries on live, and closes after `call.ended`.
+         *
+         *     Each event's `data` is `{id, object: "event", event, call_id, created_at, data}`. By
+         *     `event`, its inner `data` is:
+         *
+         *     - `call.status`: `status`, which is `queued` (waiting for an answer) or `in_progress`;
+         *     - `transcript`: `segment_id`, `role` (`assistant` or `user`), `text`, `final`,
+         *       `interrupted`. A caller's turn can come in parts with the same `segment_id`, each
+         *       replacing the one before, until the one with `final: true`. The agent's turn comes
+         *       once, when it has been said;
+         *     - `agent.state`: `state`, one of `initializing`, `idle`, `listening`, `thinking`,
+         *       `speaking`;
+         *     - `tool.started`: `tool_call_id`, `name`; `tool.finished`: the same and `status`
+         *       (`done`, `error` or `cancelled`). Never what the tool was given or returned;
+         *     - `mute.changed`: `agent_muted`, `caller_muted`;
+         *     - `call.transfer`: `status` (`started`, `completed` or `failed`);
+         *     - `command.result`: `command_id`, `action`, `ok`, `error_code`, for each command sent to
+         *       the call;
+         *     - `call.ended`, always the last: `status` (`completed` or `failed`),
+         *       `disconnect_reason`. The transcript, cost and outcome are then on
+         *       `GET /v1/calls/{call_id}`.
+         *
+         *     A transcript's `created_at` is when that turn began, so it can be earlier than the event
+         *     before it. New kinds of event can be added: ignore one you do not know. A comment line is sent every
+         *     15 seconds. If the connection closes before `call.ended` (it is closed after an hour),
+         *     connect again with `Last-Event-ID`.
+         *
+         *     `text` follows the agent's privacy settings. With redaction on, only finished turns are
+         *     sent, redacted as in the stored transcript; with zero retention `text` is null.
+         *
+         *     Requires the `calls:read` scope.
+         */
+        get: operations["call_events_v1_calls__call_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/billing/balance": {
@@ -1027,6 +1212,352 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sip-trunks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your outbound SIP trunks
+         * @description The trunks your agents call out on. Pass an `id` as `from_trunk_id` to `POST /v1/calls` or `POST /v1/campaigns`; without one, calls use the first trunk here.
+         *
+         *     Requires the `phone_numbers:read` scope.
+         */
+        get: operations["list_sip_trunks_v1_sip_trunks_get"];
+        put?: never;
+        /**
+         * Add an outbound SIP trunk
+         * @description Connects a trunk at your SIP provider so agents can call out on it. Nothing is dialled to check it: a wrong address or password shows up as a failed call. Needs outbound calling on your account. This is real with a sandbox key too.
+         *
+         *     Requires the `phone_numbers:write` scope.
+         */
+        post: operations["create_sip_trunk_v1_sip_trunks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sip-trunks/{trunk_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an outbound SIP trunk
+         * @description One of your outbound trunks. Its password is never returned.
+         *
+         *     Requires the `phone_numbers:read` scope.
+         */
+        get: operations["get_sip_trunk_v1_sip_trunks__trunk_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove an outbound SIP trunk
+         * @description Removes the trunk from NexaVoxa; nothing changes at your SIP provider. Refused with 409 `conflict` while a scheduled, running or paused campaign calls from it: cancel that campaign first. This is real with a sandbox key too.
+         *
+         *     Requires the `phone_numbers:write` scope.
+         */
+        delete: operations["delete_sip_trunk_v1_sip_trunks__trunk_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your text messages, newest first
+         * @description Every text to or from your contacts, whoever sent it: you, an agent, a campaign
+         *     or an automatic reply. Filters combine (all must match) and apply to every page.
+         *
+         *     You see your organisation's texts; on a personal account, your own. Texts you
+         *     receive are listed once replies are on for the number
+         *     (`POST /v1/phone-numbers/{number_id}/enable-replies`). Website chat, Facebook and
+         *     Instagram messages are in `GET /v1/conversations/{conversation_id}`.
+         *
+         *     Requires the `messages:read` scope.
+         */
+        get: operations["list_messages_v1_messages_get"];
+        put?: never;
+        /**
+         * Send a text message
+         * @description From the Twilio number you connected; Twilio charges you for it. On a
+         *     connection that is the organisation's, the key's owner must be an organisation
+         *     admin. A new number is added to your contacts.
+         *
+         *     Someone who replied STOP is not texted: that is a 409 `recipient_opted_out`. A
+         *     text Twilio refuses is a 201 with `status` `failed` and the reason in `error`,
+         *     and is listed like any other. Otherwise `status` starts as `queued` and moves
+         *     to `sent`, then `delivered` or `failed`: read it with
+         *     `GET /v1/messages/{message_id}`.
+         *
+         *     Send an `Idempotency-Key`, so a retry can't text the person twice. A sandbox key
+         *     gets a simulated message: nothing is sent or stored, no Twilio is needed, and
+         *     its `id` can't be read back.
+         *
+         *     Requires the `messages:write` scope.
+         */
+        post: operations["send_message_v1_messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/opt-out-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check whether a number has opted out of texts
+         * @description `opted_out` is true when the person replied STOP to you: `POST /v1/messages` then
+         *     refuses them. Only they can undo it, by texting START; no API call can.
+         *
+         *     We know about a STOP that reached us, so replies must be on for your number.
+         *     Twilio keeps its own list as well and blocks those numbers either way.
+         *
+         *     Requires the `messages:read` scope.
+         */
+        get: operations["get_opt_out_status_v1_messages_opt_out_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/{message_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a text message and its delivery status
+         * @description `status` is `queued`, `sent`, `delivered` or `failed` for a text you sent and
+         *     `received` for one you got. `error` says why a text failed: `code` is Twilio's
+         *     error code, `message` is ours. `body` is empty once your data-retention period
+         *     has removed the words.
+         *
+         *     Requires the `messages:read` scope.
+         */
+        get: operations["get_message_v1_messages__message_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your contacts, newest first
+         * @description Everyone who called, texted or wrote to you, and everyone you added. You see
+         *     your organisation's contacts; on a personal account, your own. `notes` is only
+         *     on `GET /v1/contacts/{contact_id}`.
+         *
+         *     Requires the `contacts:read` scope.
+         */
+        get: operations["list_contacts_v1_contacts_get"];
+        put?: never;
+        /**
+         * Add a contact
+         * @description With a phone number, an email address or both. 201 with `created: true`.
+         *
+         *     **If you already have them**, nothing is written: the answer is a 200 with the
+         *     existing contact as it is and `created: false`. A contact matches on the phone
+         *     number first, then on the email address, so when `phone` is new but `email` is on
+         *     another contact, that contact comes back and the new number is not stored. Use
+         *     `PATCH /v1/contacts/{contact_id}` to change the one you have.
+         *
+         *     Requires the `contacts:write` scope.
+         */
+        post: operations["create_contact_v1_contacts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contacts/{contact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a contact
+         * @description `display_name` is always set: the name, else the number, else the email.
+         *     `sms_opted_out` is true after they replied STOP. What you said to each other is
+         *     `GET /v1/conversations/{conversation_id}`, with this same id.
+         *
+         *     Requires the `contacts:read` scope.
+         */
+        get: operations["get_contact_v1_contacts__contact_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a contact
+         * @description With their messages and notes, for good. Calls stay in your call history
+         *     (`DELETE /v1/calls/{call_id}` erases one). In an organisation, the key's owner must
+         *     be an organisation admin.
+         *
+         *     Someone who replied STOP keeps a contact with nothing but their number and the
+         *     STOP, so that no later text can reach them.
+         *
+         *     Requires the `contacts:write` scope.
+         */
+        delete: operations["delete_contact_v1_contacts__contact_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a contact
+         * @description Only the fields you send. The phone number and the STOP can't be changed here.
+         *
+         *     Requires the `contacts:write` scope.
+         */
+        patch: operations["update_contact_v1_contacts__contact_id__patch"];
+        trace?: never;
+    };
+    "/v1/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your conversations, newest activity first
+         * @description One per contact with any call, text, chat or missed call. `last_item` is the
+         *     newest thing in it; `unread_count` counts what they sent or rang about since it
+         *     was last marked read, here or in the dashboard.
+         *
+         *     `next_starting_after` is a place in the list and not a conversation's id: send it
+         *     back exactly as it is.
+         *
+         *     Requires the `conversations:read` scope.
+         */
+        get: operations["list_conversations_v1_conversations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a conversation and the messages in it
+         * @description `items` is everything between you, newest first and paged like any list. Each
+         *     has a `type` and is filled in under that name: `message` (a text, website chat,
+         *     Facebook or Instagram message), `call`, `missed_call` or `note` (your team's own,
+         *     never sent).
+         *
+         *     A call keeps its content to the people who may open it in the Call Log: for
+         *     anyone else `content_visible` is false and the summary, the caller's words and
+         *     the recording are left out. `call.id` is null when `GET /v1/calls/{call_id}` would
+         *     not show you that call.
+         *
+         *     `reply_channels` says where you can answer and why not. Reading does not mark
+         *     anything read: send `read_up_to` to
+         *     `POST /v1/conversations/{conversation_id}/read` for that.
+         *
+         *     Requires the `conversations:read` scope.
+         */
+        get: operations["get_conversation_v1_conversations__conversation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/conversations/{conversation_id}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply in a conversation
+         * @description On the channel they last wrote to you on, or the one you name. Returns the
+         *     message and marks the conversation read up to it.
+         *
+         *     A text follows the rules of `POST /v1/messages`: an organisation admin for the
+         *     organisation's Twilio, never to someone who replied STOP, and a text Twilio
+         *     refuses is a 201 with `status` `failed`. A channel that can't be used now is a 409.
+         *     A reply on your website chat holds the AI back for a while, as in the dashboard.
+         *
+         *     Send an `Idempotency-Key`, so a retry can't send it twice. A sandbox key gets a
+         *     simulated message: nothing is sent, stored or marked read.
+         *
+         *     Requires the `conversations:write` scope.
+         */
+        post: operations["reply_v1_conversations__conversation_id__reply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/conversations/{conversation_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a conversation read
+         * @description For everyone who shares it, the dashboard included. `unread_count` is what is
+         *     still unread, such as a text that arrived after `up_to`. The mark never moves
+         *     back.
+         *
+         *     Requires the `conversations:write` scope.
+         */
+        post: operations["mark_read_v1_conversations__conversation_id__read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mcp": {
         parameters: {
             query?: never;
@@ -1089,6 +1620,106 @@ export interface paths {
          *     Requires the `phone_numbers:write` scope.
          */
         post: operations["enable_replies_v1_phone_numbers__number_id__enable_replies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/phone-numbers/{number_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a phone number
+         * @description One of your inbound numbers: the agent its calls reach, the `sip_uri` your carrier sends calls to, and its inbound config webhook with the last failure, if any. `number_id` is the trunk id or the number in E.164 (send `+` as `%2B`).
+         *
+         *     Requires the `phone_numbers:read` scope.
+         */
+        get: operations["get_phone_number_v1_phone_numbers__number_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove a number from NexaVoxa
+         * @description Removes our side of the number: its route, its trunk and its settings. Calls to it are no longer answered. **It does not cancel the number with your carrier.** A number on your Twilio account, including one bought with `POST /v1/phone-numbers/purchase`, stays yours and Twilio keeps billing you for it until you release it there. To use it here again, register it with `POST /v1/phone-numbers`. This is real with a sandbox key too.
+         *
+         *     Requires the `phone_numbers:write` scope.
+         */
+        delete: operations["delete_phone_number_v1_phone_numbers__number_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a number or set its inbound config webhook
+         * @description Changes only what you send. With `inbound_config_url` set, each inbound call first asks your server which agent answers and with what variables; your server has 3 seconds, and if it fails the agent the number is routed to answers as usual. The number still has to be routed to an agent (`POST /v1/phone-numbers/{number_id}/assign`).
+         *
+         *     Requires the `phone_numbers:write` scope.
+         */
+        patch: operations["update_phone_number_v1_phone_numbers__number_id__patch"];
+        trace?: never;
+    };
+    "/v1/phone-numbers/{number_id}/unassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop routing a number to its agent
+         * @description Inbound calls to the number are no longer answered. The number stays on your account, with its name and settings; route it again with `POST /v1/phone-numbers/{number_id}/assign`. Fine to call on a number that is not routed.
+         *
+         *     Requires the `phone_numbers:write` scope.
+         */
+        post: operations["unassign_phone_number_v1_phone_numbers__number_id__unassign_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/phone-numbers/{number_id}/inbound-config/rotate-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate the inbound config signing secret (shown once)
+         * @description Returns the number with a new `inbound_config_secret`, shown only this once. Requests are signed with it from now on; the old secret stops working at once.
+         *
+         *     Requires the `phone_numbers:write` scope.
+         */
+        post: operations["rotate_inbound_config_secret_v1_phone_numbers__number_id__inbound_config_rotate_secret_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/phone-numbers/{number_id}/inbound-config/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try the inbound config webhook
+         * @description Sends your webhook a signed sample call (`data.test` is true) and returns what we would have done with the answer: the agent that would answer, its variables and overrides, or the reason the number's own agent would answer instead. No call is placed and nothing is charged. The request to your server is real with a sandbox key too.
+         *
+         *     Requires the `phone_numbers:write` scope.
+         */
+        post: operations["test_inbound_config_v1_phone_numbers__number_id__inbound_config_test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1224,7 +1855,7 @@ export interface components {
             knowledge_base_id?: string | null;
             /**
              * Max Duration Secs
-             * @description Hang up after this many seconds, 30 to 3600. An agent without one has no time limit: its calls last until someone hangs up or your balance runs out. A campaign needs its agent to have one. Null changes nothing.
+             * @description Hang up after this many seconds, 30 to 3600. The calls of an agent without one end after 15 minutes (900). A campaign needs its agent to have one. Null changes nothing.
              */
             max_duration_secs?: number | null;
             /** @description When the agent greets, and whether it can be cut off. Send only the keys to change; the others keep their values. Can't be null. */
@@ -1432,7 +2063,7 @@ export interface components {
             knowledge_base_id?: string | null;
             /**
              * Max Duration Secs
-             * @description Hang up after this many seconds, 30 to 3600. An agent without one has no time limit: its calls last until someone hangs up or your balance runs out. A campaign needs its agent to have one. Null changes nothing.
+             * @description Hang up after this many seconds, 30 to 3600. The calls of an agent without one end after 15 minutes (900). A campaign needs its agent to have one. Null changes nothing.
              */
             max_duration_secs?: number | null;
             /** @description When the agent greets, and whether it can be cut off. Send only the keys to change; the others keep their values. Can't be null. */
@@ -1505,7 +2136,7 @@ export interface components {
             message_mode?: ("static" | "dynamic") | null;
             /**
              * Prompt
-             * @description Extra guidance for the answering-machine detector.
+             * @description Ignored. The answering-machine detector no longer takes custom guidance; the field is still accepted and returned.
              */
             prompt?: string | null;
             /**
@@ -1558,6 +2189,16 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** CallMute */
+        CallMute: {
+            /**
+             * Target
+             * @description `agent`: the caller no longer hears the agent, which stops talking and stops replying. `caller`: the agent no longer hears the caller.
+             * @default agent
+             * @enum {string}
+             */
+            target?: "agent" | "caller";
+        };
         /**
          * CallOutcomeSet
          * @description What the call achieved, set by you. It wins over the agent's own classification.
@@ -1596,9 +2237,42 @@ export interface components {
             voice?: string | null;
             /**
              * Max Duration Secs
-             * @description Hang up after this many seconds. Left out: the agent's own `max_duration_secs`, and if the agent has none, no time limit.
+             * @description Hang up after this many seconds. Left out: the agent's own `max_duration_secs`, and if the agent has none, 15 minutes (900).
              */
             max_duration_secs?: number | null;
+        };
+        /** CallSay */
+        CallSay: {
+            /**
+             * Text
+             * @description The words to say, in the agent's own voice.
+             */
+            text: string;
+            /**
+             * Interrupt
+             * @description Stop what the agent is saying and say this now. By default it waits its turn.
+             * @default false
+             */
+            interrupt?: boolean;
+            /**
+             * End After
+             * @description Hang up once this has been said.
+             * @default false
+             */
+            end_after?: boolean;
+        };
+        /** CallTransfer */
+        CallTransfer: {
+            /**
+             * To
+             * @description Where to send the caller: an E.164 phone number, e.g. +14155550123, or a SIP address, e.g. sip:sales@example.com.
+             */
+            to: string;
+            /**
+             * Message
+             * @description What the agent says first, such as "I'll put you through to sales now." Without it the caller is passed on without a word.
+             */
+            message?: string | null;
         };
         /**
          * CampaignContact
@@ -1674,6 +2348,86 @@ export interface components {
              */
             start?: boolean;
         };
+        /** ContactCreate */
+        ContactCreate: {
+            /**
+             * Phone
+             * @description Their number, E.164: +14155550123. It can't be changed later. Send `phone`, `email` or both.
+             */
+            phone?: string | null;
+            /**
+             * Email
+             * @description Their email address, stored in lower case.
+             */
+            email?: string | null;
+            /**
+             * Name
+             * @description Their name, as you want to see it.
+             */
+            name?: string | null;
+            /**
+             * Notes
+             * @description Anything to remember about them, up to 10,000 characters.
+             */
+            notes?: string | null;
+            /**
+             * Tags
+             * @description Labels of your own, up to 20 of 32 characters each. Repeats (ignoring case) are dropped.
+             */
+            tags?: string[];
+        };
+        /**
+         * ContactUpdate
+         * @description Only the fields you send change.
+         */
+        ContactUpdate: {
+            /**
+             * Name
+             * @description What to call them; null clears it.
+             */
+            name?: string | null;
+            /**
+             * Email
+             * @description Their email address; null clears it. One on another contact is a 409.
+             */
+            email?: string | null;
+            /**
+             * Notes
+             * @description Replaces the notes; null clears them.
+             */
+            notes?: string | null;
+            /**
+             * Tags
+             * @description Replaces all the tags; an empty list or null clears them. Labels of your own, up to 20 of 32 characters each. Repeats (ignoring case) are dropped.
+             */
+            tags?: string[] | null;
+            /**
+             * Status
+             * @description `new`, `active`, `customer` or `lost`. It also moves by itself: to `active` when they get in touch again, to `customer` when a call is booked or a payment is paid, and never out of `lost`. Can't be null.
+             */
+            status?: ("new" | "active" | "customer" | "lost") | null;
+        };
+        /** ConversationRead */
+        ConversationRead: {
+            /**
+             * Up To
+             * @description Mark read up to this time: the conversation's `read_up_to`, so something that arrived since you read it stays unread. Leave it out for now; a time in the future counts as now. No offset means UTC.
+             */
+            up_to?: string | null;
+        };
+        /** ConversationReply */
+        ConversationReply: {
+            /**
+             * Body
+             * @description What to say, 1 to 1,600 characters (Instagram takes 1,000 bytes).
+             */
+            body: string;
+            /**
+             * Channel
+             * @description Where to answer: `sms`, `widget` (your website chat), `facebook` or `instagram`. Leave it out to use the conversation's `default_channel`.
+             */
+            channel?: ("sms" | "widget" | "facebook" | "instagram") | null;
+        };
         /** EnableRepliesResponse */
         EnableRepliesResponse: {
             /**
@@ -1738,6 +2492,15 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** InboundConfigTest */
+        InboundConfigTest: {
+            /**
+             * From
+             * @description The caller's number to put in the sample, in E.164. Left out, an example number; null, a caller who hides their number.
+             * @default +14155550199
+             */
+            from?: string | null;
+        };
         /** KnowledgeBaseCreate */
         KnowledgeBaseCreate: {
             /**
@@ -1781,6 +2544,19 @@ export interface components {
              * @description Your id for it: letters, digits, `.`, `_`, `:` and `-`, up to 200 characters. Made for you when left out.
              */
             doc_id?: string | null;
+        };
+        /** MessageCreate */
+        MessageCreate: {
+            /**
+             * To
+             * @description The number to text, E.164: +14155550123
+             */
+            to: string;
+            /**
+             * Body
+             * @description What to say, 1 to 1,600 characters. Twilio splits a long text into parts and charges each.
+             */
+            body: string;
         };
         /**
          * NumberPurchase
@@ -1848,6 +2624,22 @@ export interface components {
              */
             auth_password?: string | null;
         };
+        /**
+         * PhoneNumberUpdate
+         * @description Every field optional; only what is sent changes.
+         */
+        PhoneNumberUpdate: {
+            /**
+             * Name
+             * @description A new label, up to 64 characters. Can't be null or blank. Responses show it with your user id in front (`1187_Main line`), as they show every number's name.
+             */
+            name?: string | null;
+            /**
+             * Inbound Config Url
+             * @description Ask this address which agent answers each inbound call: an `https://` address on the public internet, with no user name or password in it. The first time, the response carries `inbound_config_secret`, shown only once; changing the address later keeps the secret. Null turns the webhook off and forgets the secret.
+             */
+            inbound_config_url?: string | null;
+        };
         /** ReplyNumberStatus */
         ReplyNumberStatus: {
             /**
@@ -1894,6 +2686,37 @@ export interface components {
              * @description One entry per number you asked about, in order, without repeats and at most 10. Numbers that could not be read are left out.
              */
             items: components["schemas"]["ReplyNumberStatus"][];
+        };
+        /**
+         * SipTrunkCreate
+         * @description A trunk at your SIP provider that your agents call out on.
+         */
+        SipTrunkCreate: {
+            /**
+             * Name
+             * @description A label for the trunk, e.g. `Main line`.
+             */
+            name: string;
+            /**
+             * Address
+             * @description Your provider's SIP host, with a port if it needs one: `example.pstn.twilio.com` or `sip.example.com:5061`. No `sip:` in front.
+             */
+            address: string;
+            /**
+             * Phone Number
+             * @description The number calls are placed from, in E.164: one your provider lets this trunk use.
+             */
+            phone_number: string;
+            /**
+             * Auth Username
+             * @description The user name your provider expects, if it asks for one. Send it with `auth_password`.
+             */
+            auth_username?: string | null;
+            /**
+             * Auth Password
+             * @description The password that goes with `auth_username`. Never returned.
+             */
+            auth_password?: string | null;
         };
         /**
          * TopUpLinkCreate
@@ -2083,11 +2906,13 @@ export interface components {
     headers: {
         /** @description Identifies this request; quote it to support. Yours when you send a valid `X-Request-Id` (letters, digits, `.`, `_`, `-`, up to 128), otherwise generated. Errors repeat it as `error.request_id`. */
         "X-Request-Id": string;
-        /** @description How many requests this API key may send per minute. Sent on every response to a request made with a valid API key, errors included; not when the key itself is refused (a 401, or a 403 for a deactivated account). */
+        /** @description The API version this response was served with: the `X-NexaVoxa-Version` you sent, else your API key's version, else the current one. While that version is deprecated, the response also carries `Deprecation`, `Sunset` (when it will be removed) and `Link: <…>; rel="deprecation"`. */
+        "X-NexaVoxa-Version": string;
+        /** @description How many requests this API key may send per minute. Sent on every response to a request made with a valid API key, errors included; not when the key itself is refused (a 401, or a 403 for a deactivated account), nor on a 400 `invalid_version` or `unsupported_version`, which is answered before the key is read. */
         "X-RateLimit-Limit": number;
-        /** @description Requests the key has left in the current minute, after this one. At 0 the next request is a 429 `rate_limited`. Sent on every response to a request made with a valid API key, errors included; not when the key itself is refused (a 401, or a 403 for a deactivated account). */
+        /** @description Requests the key has left in the current minute, after this one. At 0 the next request is a 429 `rate_limited`. Sent on every response to a request made with a valid API key, errors included; not when the key itself is refused (a 401, or a 403 for a deactivated account), nor on a 400 `invalid_version` or `unsupported_version`, which is answered before the key is read. */
         "X-RateLimit-Remaining": number;
-        /** @description Seconds until the current minute ends and the count starts again. Sent on every response to a request made with a valid API key, errors included; not when the key itself is refused (a 401, or a 403 for a deactivated account). */
+        /** @description Seconds until the current minute ends and the count starts again. Sent on every response to a request made with a valid API key, errors included; not when the key itself is refused (a 401, or a 403 for a deactivated account), nor on a 400 `invalid_version` or `unsupported_version`, which is answered before the key is read. */
         "X-RateLimit-Reset": number;
         /** @description Seconds to wait before retrying. Always sent with a 429; with a 409 or 503 when waiting is expected to help. */
         "Retry-After": number;
@@ -2104,7 +2929,10 @@ export interface operations {
                 /** @description Id of the last agent on the previous page. */
                 starting_after?: number | null;
             };
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2114,6 +2942,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2214,8 +3043,8 @@ export interface operations {
                      *               "required": false
                      *             }
                      *           ],
-                     *           "created_at": "2026-12-01T09:12:44.512301",
-                     *           "updated_at": "2026-12-02T16:40:03.117842"
+                     *           "created_at": "2026-12-01T09:12:44.512301Z",
+                     *           "updated_at": "2026-12-02T16:40:03.117842Z"
                      *         }
                      *       ],
                      *       "has_more": true,
@@ -2227,10 +3056,15 @@ export interface operations {
                     };
                 };
             };
-            /** @description - `bad_request`: `starting_after` is not one of your agents. */
+            /**
+             * @description - `bad_request`: `starting_after` is not one of your agents.
+             *     - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
             400: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2255,6 +3089,7 @@ export interface operations {
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2279,6 +3114,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2303,6 +3139,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2334,6 +3171,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2360,8 +3198,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path?: never;
             cookie?: never;
@@ -2447,6 +3287,7 @@ export interface operations {
             201: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2544,8 +3385,8 @@ export interface operations {
                      *           "required": false
                      *         }
                      *       ],
-                     *       "created_at": "2026-12-01T09:12:44.512301",
-                     *       "updated_at": "2026-12-02T16:40:03.117842"
+                     *       "created_at": "2026-12-01T09:12:44.512301Z",
+                     *       "updated_at": "2026-12-02T16:40:03.117842Z"
                      *     }
                      */
                     "application/json": {
@@ -2553,10 +3394,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2581,6 +3451,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2605,6 +3476,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2625,11 +3497,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed. */
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2657,6 +3533,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2688,6 +3565,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2713,6 +3591,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2738,7 +3617,10 @@ export interface operations {
     list_agent_templates_v1_agents_templates_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2748,6 +3630,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2775,10 +3658,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2803,6 +3715,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2828,6 +3741,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2853,7 +3767,10 @@ export interface operations {
     get_agent_options_v1_agents_options_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2863,6 +3780,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -2979,10 +3897,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3007,6 +3954,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3032,6 +3980,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3057,7 +4006,10 @@ export interface operations {
     get_agent_v1_agents__agent_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The agent's `id`, from `GET /v1/agents` or the response that created it.
@@ -3073,6 +4025,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3170,8 +4123,8 @@ export interface operations {
                      *           "required": false
                      *         }
                      *       ],
-                     *       "created_at": "2026-12-01T09:12:44.512301",
-                     *       "updated_at": "2026-12-02T16:40:03.117842"
+                     *       "created_at": "2026-12-01T09:12:44.512301Z",
+                     *       "updated_at": "2026-12-02T16:40:03.117842Z"
                      *     }
                      */
                     "application/json": {
@@ -3179,10 +4132,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3207,6 +4189,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3231,6 +4214,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3255,6 +4239,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3286,6 +4271,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3311,7 +4297,10 @@ export interface operations {
     delete_agent_v1_agents__agent_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The agent's `id`, from `GET /v1/agents` or the response that created it.
@@ -3327,6 +4316,7 @@ export interface operations {
             204: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3334,10 +4324,39 @@ export interface operations {
                 };
                 content?: never;
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3362,6 +4381,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3386,6 +4406,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3410,6 +4431,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3441,6 +4463,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3467,8 +4490,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -3501,6 +4526,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3598,8 +4624,8 @@ export interface operations {
                      *           "required": false
                      *         }
                      *       ],
-                     *       "created_at": "2026-12-01T09:12:44.512301",
-                     *       "updated_at": "2026-12-02T16:40:03.117842"
+                     *       "created_at": "2026-12-01T09:12:44.512301Z",
+                     *       "updated_at": "2026-12-02T16:40:03.117842Z"
                      *     }
                      */
                     "application/json": {
@@ -3607,10 +4633,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3635,6 +4690,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3659,6 +4715,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3679,11 +4736,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed. */
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3711,6 +4772,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3742,6 +4804,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3767,6 +4830,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3811,7 +4875,10 @@ export interface operations {
                 /** @description Only calls with this other party: the number dialled, or the caller of an inbound call. E.164; send the + as %2B. */
                 to?: string | null;
             };
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3821,6 +4888,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3840,8 +4908,8 @@ export interface operations {
                      *           "to": "+14155550123",
                      *           "from_trunk_id": "ST_a1b2c3d4e5f6",
                      *           "room_name": "room-api-1764687601-1187-c3d4e5",
-                     *           "started_at": "2026-12-02T15:00:04.218733",
-                     *           "ended_at": "2026-12-02T15:02:40.902114",
+                     *           "started_at": "2026-12-02T15:00:04.218733Z",
+                     *           "ended_at": "2026-12-02T15:02:40.902114Z",
                      *           "duration_secs": 156,
                      *           "cost_cents": 18.4,
                      *           "has_recording": true,
@@ -3849,14 +4917,14 @@ export interface operations {
                      *             "value": "booked",
                      *             "detail": "Cleaning booked for Tuesday at 3pm.",
                      *             "source": "model",
-                     *             "set_at": "2026-12-02T15:02:52.004311"
+                     *             "set_at": "2026-12-02T15:02:52.004311Z"
                      *           },
                      *           "disconnect_reason": "agent",
                      *           "error": null,
                      *           "metadata": {
                      *             "crm_id": "lead_123"
                      *           },
-                     *           "created_at": "2026-12-02T15:00:01.774512"
+                     *           "created_at": "2026-12-02T15:00:01.774512Z"
                      *         }
                      *       ],
                      *       "has_more": true,
@@ -3868,10 +4936,15 @@ export interface operations {
                     };
                 };
             };
-            /** @description - `bad_request`: `starting_after` is not one of your calls. */
+            /**
+             * @description - `bad_request`: `starting_after` is not one of your calls.
+             *     - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
             400: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3896,6 +4969,7 @@ export interface operations {
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3920,6 +4994,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3944,6 +5019,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -3975,6 +5051,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4001,8 +5078,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path?: never;
             cookie?: never;
@@ -4036,6 +5115,7 @@ export interface operations {
             202: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4063,7 +5143,7 @@ export interface operations {
                      *       "metadata": {
                      *         "crm_id": "lead_123"
                      *       },
-                     *       "created_at": "2026-12-02T15:00:01.774512"
+                     *       "created_at": "2026-12-02T15:00:01.774512Z"
                      *     }
                      */
                     "application/json": {
@@ -4071,10 +5151,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4096,6 +5205,7 @@ export interface operations {
             402: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4123,6 +5233,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4147,6 +5258,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4167,11 +5279,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed. */
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4200,6 +5316,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4234,6 +5351,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4258,6 +5376,7 @@ export interface operations {
             502: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4283,6 +5402,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4308,7 +5428,10 @@ export interface operations {
     get_call_v1_calls__call_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The call's `id` (`call_…`), from `POST /v1/calls`, `GET /v1/calls` or a call webhook.
@@ -4324,6 +5447,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4340,8 +5464,8 @@ export interface operations {
                      *       "to": "+14155550123",
                      *       "from_trunk_id": "ST_a1b2c3d4e5f6",
                      *       "room_name": "room-api-1764687601-1187-c3d4e5",
-                     *       "started_at": "2026-12-02T15:00:04.218733",
-                     *       "ended_at": "2026-12-02T15:02:40.902114",
+                     *       "started_at": "2026-12-02T15:00:04.218733Z",
+                     *       "ended_at": "2026-12-02T15:02:40.902114Z",
                      *       "duration_secs": 156,
                      *       "cost_cents": 18.4,
                      *       "has_recording": true,
@@ -4349,14 +5473,14 @@ export interface operations {
                      *         "value": "booked",
                      *         "detail": "Cleaning booked for Tuesday at 3pm.",
                      *         "source": "model",
-                     *         "set_at": "2026-12-02T15:02:52.004311"
+                     *         "set_at": "2026-12-02T15:02:52.004311Z"
                      *       },
                      *       "disconnect_reason": "agent",
                      *       "error": null,
                      *       "metadata": {
                      *         "crm_id": "lead_123"
                      *       },
-                     *       "created_at": "2026-12-02T15:00:01.774512",
+                     *       "created_at": "2026-12-02T15:00:01.774512Z",
                      *       "summary": "Maria Lopez confirmed her cleaning for Tuesday at 3pm with Dr. Patel and asked for a reminder by email.",
                      *       "sentiment": [
                      *         {
@@ -4392,7 +5516,7 @@ export interface operations {
                      *             "email": "maria@example.com",
                      *             "preferred_day": "Tuesday"
                      *           },
-                     *           "created_at": "2026-12-02T15:02:49.551203"
+                     *           "created_at": "2026-12-02T15:02:49.551203Z"
                      *         }
                      *       ],
                      *       "cost": {
@@ -4441,10 +5565,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4469,6 +5622,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4493,6 +5647,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4517,6 +5672,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4548,6 +5704,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4573,7 +5730,10 @@ export interface operations {
     delete_call_v1_calls__call_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The call's `id` (`call_…`), from `POST /v1/calls`, `GET /v1/calls` or a call webhook.
@@ -4589,6 +5749,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4609,10 +5770,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4637,6 +5827,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4661,6 +5852,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4685,6 +5877,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4716,6 +5909,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4741,7 +5935,10 @@ export interface operations {
     get_call_recording_v1_calls__call_id__recording_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The call's `id` (`call_…`), from `POST /v1/calls`, `GET /v1/calls` or a call webhook.
@@ -4757,6 +5954,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4777,10 +5975,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4805,6 +6032,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4829,6 +6057,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4853,6 +6082,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4884,6 +6114,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4909,6 +6140,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4935,8 +6167,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -4963,6 +6197,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -4979,8 +6214,8 @@ export interface operations {
                      *       "to": "+14155550123",
                      *       "from_trunk_id": "ST_a1b2c3d4e5f6",
                      *       "room_name": "room-api-1764687601-1187-c3d4e5",
-                     *       "started_at": "2026-12-02T15:00:04.218733",
-                     *       "ended_at": "2026-12-02T15:02:40.902114",
+                     *       "started_at": "2026-12-02T15:00:04.218733Z",
+                     *       "ended_at": "2026-12-02T15:02:40.902114Z",
                      *       "duration_secs": 156,
                      *       "cost_cents": 18.4,
                      *       "has_recording": true,
@@ -4988,14 +6223,14 @@ export interface operations {
                      *         "value": "booked",
                      *         "detail": "Cleaning booked for Tuesday at 3pm.",
                      *         "source": "owner",
-                     *         "set_at": "2026-12-02T15:10:31.006722"
+                     *         "set_at": "2026-12-02T15:10:31.006722Z"
                      *       },
                      *       "disconnect_reason": "agent",
                      *       "error": null,
                      *       "metadata": {
                      *         "crm_id": "lead_123"
                      *       },
-                     *       "created_at": "2026-12-02T15:00:01.774512",
+                     *       "created_at": "2026-12-02T15:00:01.774512Z",
                      *       "summary": "Maria Lopez confirmed her cleaning for Tuesday at 3pm with Dr. Patel and asked for a reminder by email.",
                      *       "sentiment": [
                      *         {
@@ -5031,7 +6266,7 @@ export interface operations {
                      *             "email": "maria@example.com",
                      *             "preferred_day": "Tuesday"
                      *           },
-                     *           "created_at": "2026-12-02T15:02:49.551203"
+                     *           "created_at": "2026-12-02T15:02:49.551203Z"
                      *         }
                      *       ],
                      *       "cost": {
@@ -5080,10 +6315,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5108,6 +6372,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5132,6 +6397,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5155,11 +6421,13 @@ export interface operations {
             /**
              * @description - `conflict`: The call has no result yet. Set its outcome once it has ended.
              *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
              */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5187,6 +6455,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5218,6 +6487,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5248,7 +6518,10 @@ export interface operations {
                 /** @description Id of the last knowledge base on the previous page. */
                 starting_after?: string | null;
             };
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -5258,6 +6531,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5284,8 +6558,8 @@ export interface operations {
                      *             "failed": 1
                      *           },
                      *           "documents": 3,
-                     *           "created_at": "2026-12-02T11:20:06.904117",
-                     *           "updated_at": "2026-12-02T11:20:09.118250"
+                     *           "created_at": "2026-12-02T11:20:06.904117Z",
+                     *           "updated_at": "2026-12-02T11:20:09.118250Z"
                      *         }
                      *       ],
                      *       "has_more": false,
@@ -5297,10 +6571,15 @@ export interface operations {
                     };
                 };
             };
-            /** @description - `bad_request`: `starting_after` is not one of your knowledge bases. */
+            /**
+             * @description - `bad_request`: `starting_after` is not one of your knowledge bases.
+             *     - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
             400: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5325,6 +6604,7 @@ export interface operations {
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5349,6 +6629,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5373,6 +6654,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5404,6 +6686,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5430,8 +6713,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path?: never;
             cookie?: never;
@@ -5456,6 +6741,7 @@ export interface operations {
             201: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5480,8 +6766,8 @@ export interface operations {
                      *         "failed": 0
                      *       },
                      *       "documents": 3,
-                     *       "created_at": "2026-12-02T11:20:06.904117",
-                     *       "updated_at": "2026-12-02T11:20:09.118250",
+                     *       "created_at": "2026-12-02T11:20:06.904117Z",
+                     *       "updated_at": "2026-12-02T11:20:09.118250Z",
                      *       "documents_detail": [
                      *         {
                      *           "id": "text_ee4aa722593df0fb",
@@ -5536,10 +6822,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5561,6 +6876,7 @@ export interface operations {
             402: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5588,6 +6904,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5611,11 +6928,13 @@ export interface operations {
             /**
              * @description - `conflict`: Another account holds a knowledge base by that name.
              *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
              */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5644,6 +6963,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5675,6 +6995,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5699,6 +7020,7 @@ export interface operations {
             502: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5724,6 +7046,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5749,7 +7072,10 @@ export interface operations {
     get_knowledge_base_v1_knowledge_bases__kb_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The knowledge base's `id`, from `GET /v1/knowledge-bases` or the response that created it.
@@ -5765,6 +7091,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5788,8 +7115,8 @@ export interface operations {
                      *         "failed": 1
                      *       },
                      *       "documents": 3,
-                     *       "created_at": "2026-12-02T11:20:06.904117",
-                     *       "updated_at": "2026-12-02T11:20:09.118250"
+                     *       "created_at": "2026-12-02T11:20:06.904117Z",
+                     *       "updated_at": "2026-12-02T11:20:09.118250Z"
                      *     }
                      */
                     "application/json": {
@@ -5797,10 +7124,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5825,6 +7181,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5849,6 +7206,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5873,6 +7231,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5904,6 +7263,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5929,7 +7289,10 @@ export interface operations {
     delete_knowledge_base_v1_knowledge_bases__kb_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The knowledge base's `id`, from `GET /v1/knowledge-bases` or the response that created it.
@@ -5945,6 +7308,7 @@ export interface operations {
             204: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -5952,10 +7316,39 @@ export interface operations {
                 };
                 content?: never;
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5980,6 +7373,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6004,6 +7398,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6028,6 +7423,7 @@ export interface operations {
             409: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6059,6 +7455,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6090,6 +7487,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6120,7 +7518,10 @@ export interface operations {
                 /** @description Id of the last document on the previous page. */
                 starting_after?: string | null;
             };
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The knowledge base's `id`, from `GET /v1/knowledge-bases` or the response that created it.
@@ -6136,6 +7537,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6204,10 +7606,15 @@ export interface operations {
                     };
                 };
             };
-            /** @description - `bad_request`: `starting_after` is not a document in this knowledge base. */
+            /**
+             * @description - `bad_request`: `starting_after` is not a document in this knowledge base.
+             *     - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
             400: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6232,6 +7639,7 @@ export interface operations {
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -6256,6 +7664,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6280,6 +7689,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6304,6 +7714,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6335,6 +7746,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6361,8 +7773,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -6390,6 +7804,7 @@ export interface operations {
             201: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6422,6 +7837,7 @@ export interface operations {
             202: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6450,10 +7866,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -6475,6 +7920,7 @@ export interface operations {
             402: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6502,6 +7948,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6526,6 +7973,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6549,11 +7997,13 @@ export interface operations {
             /**
              * @description - `document_exists`: The knowledge base already has a document with that id. (One that failed is replaced instead.)
              *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
              */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6582,6 +8032,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6613,6 +8064,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6637,6 +8089,7 @@ export interface operations {
             502: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6662,6 +8115,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6688,8 +8142,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -6719,6 +8175,7 @@ export interface operations {
             202: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6730,10 +8187,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -6755,6 +8241,7 @@ export interface operations {
             402: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6782,6 +8269,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6806,6 +8294,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6829,11 +8318,13 @@ export interface operations {
             /**
              * @description - `document_exists`: The knowledge base already has a document with that id. (One that failed is replaced instead.)
              *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
              */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6858,6 +8349,7 @@ export interface operations {
             411: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6882,6 +8374,7 @@ export interface operations {
             413: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6906,6 +8399,7 @@ export interface operations {
             415: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6936,6 +8430,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6967,6 +8462,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -6992,7 +8488,10 @@ export interface operations {
     get_document_v1_knowledge_bases__kb_id__documents__doc_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The knowledge base's `id`, from `GET /v1/knowledge-bases` or the response that created it.
@@ -7013,6 +8512,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7044,10 +8544,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -7072,6 +8601,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7096,6 +8626,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7120,6 +8651,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7151,6 +8683,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7176,7 +8709,10 @@ export interface operations {
     delete_document_v1_knowledge_bases__kb_id__documents__doc_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The knowledge base's `id`, from `GET /v1/knowledge-bases` or the response that created it.
@@ -7197,6 +8733,7 @@ export interface operations {
             204: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7204,10 +8741,39 @@ export interface operations {
                 };
                 content?: never;
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -7232,6 +8798,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7256,6 +8823,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7280,6 +8848,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7311,6 +8880,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7336,7 +8906,10 @@ export interface operations {
     list_phone_numbers_v1_phone_numbers_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7346,6 +8919,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7368,7 +8942,10 @@ export interface operations {
                      *           "sip_uri": "sip:example.sip.livekit.cloud",
                      *           "provider": "byo",
                      *           "status": "active",
-                     *           "last_inbound_at": "2026-12-02T13:41:09.220114+00:00"
+                     *           "last_inbound_at": "2026-12-02T13:41:09.220114Z",
+                     *           "inbound_config_url": null,
+                     *           "inbound_config_last_error": null,
+                     *           "inbound_config_last_error_at": null
                      *         }
                      *       ],
                      *       "has_more": false,
@@ -7380,10 +8957,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -7408,6 +9014,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7433,6 +9040,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7458,6 +9066,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7484,8 +9093,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path?: never;
             cookie?: never;
@@ -7507,6 +9118,7 @@ export interface operations {
             201: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7518,10 +9130,15 @@ export interface operations {
                     };
                 };
             };
-            /** @description - `bad_request`: `phone_number` is not E.164. */
+            /**
+             * @description - `bad_request`: `phone_number` is not E.164.
+             *     - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
             400: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7546,6 +9163,7 @@ export interface operations {
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -7570,6 +9188,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7594,6 +9213,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7617,11 +9237,13 @@ export interface operations {
             /**
              * @description - `conflict`: The number is already registered.
              *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
              */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7649,6 +9271,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7680,6 +9303,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7705,6 +9329,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7739,7 +9364,10 @@ export interface operations {
                 /** @description How many to return, 1 to 20. */
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7749,6 +9377,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7760,10 +9389,15 @@ export interface operations {
                     };
                 };
             };
-            /** @description - `bad_request`: Twilio could not search that country. */
+            /**
+             * @description - `bad_request`: Twilio could not search that country.
+             *     - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
             400: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7788,6 +9422,7 @@ export interface operations {
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -7812,6 +9447,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7836,6 +9472,7 @@ export interface operations {
             409: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7860,6 +9497,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7891,6 +9529,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7917,8 +9556,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path?: never;
             cookie?: never;
@@ -7940,6 +9581,7 @@ export interface operations {
             201: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7951,10 +9593,15 @@ export interface operations {
                     };
                 };
             };
-            /** @description - `bad_request`: Twilio refused the purchase. */
+            /**
+             * @description - `bad_request`: Twilio refused the purchase.
+             *     - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
             400: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -7979,6 +9626,7 @@ export interface operations {
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -8003,6 +9651,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8027,6 +9676,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8050,11 +9700,13 @@ export interface operations {
             /**
              * @description - `conflict`: No working Twilio connection: connect or reconnect it.
              *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
              */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8082,6 +9734,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8113,6 +9766,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8139,8 +9793,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -8166,6 +9822,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8185,7 +9842,10 @@ export interface operations {
                      *       "sip_uri": "sip:example.sip.livekit.cloud",
                      *       "provider": "byo",
                      *       "status": "active",
-                     *       "last_inbound_at": "2026-12-02T13:41:09.220114+00:00"
+                     *       "last_inbound_at": "2026-12-02T13:41:09.220114Z",
+                     *       "inbound_config_url": null,
+                     *       "inbound_config_last_error": null,
+                     *       "inbound_config_last_error_at": null
                      *     }
                      */
                     "application/json": {
@@ -8193,10 +9853,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -8221,6 +9910,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8245,6 +9935,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8265,11 +9956,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed. */
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8297,6 +9992,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8328,6 +10024,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8353,6 +10050,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8378,7 +10076,10 @@ export interface operations {
     list_webhook_endpoints_v1_webhook_endpoints_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -8388,6 +10089,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8411,9 +10113,9 @@ export interface operations {
                      *           "active": true,
                      *           "disabled_reason": null,
                      *           "consecutive_failures": 0,
-                     *           "last_delivery_at": "2026-12-02T15:02:53.120034",
-                     *           "last_success_at": "2026-12-02T15:02:53.120034",
-                     *           "created_at": "2026-11-20T08:41:17.552013"
+                     *           "last_delivery_at": "2026-12-02T15:02:53.120034Z",
+                     *           "last_success_at": "2026-12-02T15:02:53.120034Z",
+                     *           "created_at": "2026-11-20T08:41:17.552013Z"
                      *         }
                      *       ],
                      *       "has_more": false,
@@ -8436,10 +10138,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -8464,6 +10195,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8489,6 +10221,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8515,8 +10248,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path?: never;
             cookie?: never;
@@ -8542,6 +10277,7 @@ export interface operations {
             201: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8564,7 +10300,7 @@ export interface operations {
                      *       "consecutive_failures": 0,
                      *       "last_delivery_at": null,
                      *       "last_success_at": null,
-                     *       "created_at": "2026-11-20T08:41:17.552013",
+                     *       "created_at": "2026-11-20T08:41:17.552013Z",
                      *       "secret": "whsec_EXAMPLE_signing_secret_not_real_0000000"
                      *     }
                      */
@@ -8573,10 +10309,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -8601,6 +10366,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8621,11 +10387,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed. */
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8653,6 +10423,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8684,6 +10455,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8709,7 +10481,10 @@ export interface operations {
     list_webhook_events_v1_webhook_endpoints_events_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -8719,6 +10494,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8748,10 +10524,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -8776,6 +10581,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8801,6 +10607,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8826,7 +10633,10 @@ export interface operations {
     delete_webhook_endpoint_v1_webhook_endpoints__endpoint_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The webhook endpoint's `id` (`whep_…`), from `GET /v1/webhook-endpoints`.
@@ -8842,6 +10652,7 @@ export interface operations {
             204: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8849,10 +10660,39 @@ export interface operations {
                 };
                 content?: never;
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -8877,6 +10717,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8901,6 +10742,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8925,6 +10767,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8956,6 +10799,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -8982,8 +10826,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -9012,6 +10858,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9030,9 +10877,9 @@ export interface operations {
                      *       "active": true,
                      *       "disabled_reason": null,
                      *       "consecutive_failures": 0,
-                     *       "last_delivery_at": "2026-12-02T15:02:53.120034",
-                     *       "last_success_at": "2026-12-02T15:02:53.120034",
-                     *       "created_at": "2026-11-20T08:41:17.552013"
+                     *       "last_delivery_at": "2026-12-02T15:02:53.120034Z",
+                     *       "last_success_at": "2026-12-02T15:02:53.120034Z",
+                     *       "created_at": "2026-11-20T08:41:17.552013Z"
                      *     }
                      */
                     "application/json": {
@@ -9040,10 +10887,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -9068,6 +10944,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9092,6 +10969,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9112,11 +10990,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed. */
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9144,6 +11026,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9175,6 +11058,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9207,7 +11091,10 @@ export interface operations {
                 /** @description Only deliveries in this state. */
                 status?: string | null;
             };
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The webhook endpoint's `id` (`whep_…`), from `GET /v1/webhook-endpoints`.
@@ -9223,6 +11110,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9246,7 +11134,7 @@ export interface operations {
                      *           "last_error": null,
                      *           "next_attempt_at": null,
                      *           "delivered_at": "2026-12-02T15:02:53.120034Z",
-                     *           "created_at": "2026-12-02T15:02:52.881907",
+                     *           "created_at": "2026-12-02T15:02:52.881907Z",
                      *           "payload": {
                      *             "id": "whd_7c1e9a3f5b2d8e4061a2b3c4",
                      *             "object": "event",
@@ -9279,10 +11167,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -9307,6 +11224,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9331,6 +11249,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9355,6 +11274,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9386,6 +11306,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9412,8 +11333,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -9435,6 +11358,7 @@ export interface operations {
             202: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9455,7 +11379,7 @@ export interface operations {
                      *       "last_error": null,
                      *       "next_attempt_at": "2026-12-02T16:20:00.104511Z",
                      *       "delivered_at": "2026-12-02T15:02:53.120034Z",
-                     *       "created_at": "2026-12-02T15:02:52.881907",
+                     *       "created_at": "2026-12-02T15:02:52.881907Z",
                      *       "payload": {
                      *         "id": "whd_7c1e9a3f5b2d8e4061a2b3c4",
                      *         "object": "event",
@@ -9484,10 +11408,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -9512,6 +11465,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9536,6 +11490,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9556,11 +11511,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed. */
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9588,6 +11547,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9619,6 +11579,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9645,8 +11606,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -9663,6 +11626,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9683,9 +11647,9 @@ export interface operations {
                      *       "active": true,
                      *       "disabled_reason": null,
                      *       "consecutive_failures": 0,
-                     *       "last_delivery_at": "2026-12-02T15:02:53.120034",
-                     *       "last_success_at": "2026-12-02T15:02:53.120034",
-                     *       "created_at": "2026-11-20T08:41:17.552013",
+                     *       "last_delivery_at": "2026-12-02T15:02:53.120034Z",
+                     *       "last_success_at": "2026-12-02T15:02:53.120034Z",
+                     *       "created_at": "2026-11-20T08:41:17.552013Z",
                      *       "secret": "whsec_EXAMPLE_rotated_secret_not_real_000000"
                      *     }
                      */
@@ -9694,10 +11658,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -9722,6 +11715,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9746,6 +11740,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9766,11 +11761,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed. */
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9798,6 +11797,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9829,6 +11829,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9858,8 +11859,10 @@ export interface operations {
                 event?: string | null;
             };
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -9876,6 +11879,7 @@ export interface operations {
             202: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9894,10 +11898,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -9922,6 +11955,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9946,6 +11980,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9966,11 +12001,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed. */
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -9998,6 +12037,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10029,6 +12069,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10055,8 +12096,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path?: never;
             cookie?: never;
@@ -10083,6 +12126,7 @@ export interface operations {
             201: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10108,10 +12152,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -10133,6 +12206,7 @@ export interface operations {
             402: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10160,6 +12234,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10184,6 +12259,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10204,11 +12280,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed. */
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10237,6 +12317,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10271,6 +12352,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10295,6 +12377,7 @@ export interface operations {
             502: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10320,6 +12403,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10345,7 +12429,10 @@ export interface operations {
     create_browser_call_v1_calls_web_browser_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10414,6 +12501,7 @@ export interface operations {
             201: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -10434,10 +12522,36 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `insufficient_balance`: The agent owner's balance is empty. */
             402: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -10462,6 +12576,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -10483,6 +12598,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -10504,6 +12620,7 @@ export interface operations {
             413: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -10525,6 +12642,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -10550,6 +12668,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -10571,6 +12690,7 @@ export interface operations {
             502: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -10593,6 +12713,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -10615,7 +12736,10 @@ export interface operations {
     list_web_call_keys_v1_agents__agent_id__web_keys_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The agent's `id`, from `GET /v1/agents` or the response that created it.
@@ -10631,6 +12755,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10671,10 +12796,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -10699,6 +12853,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10723,6 +12878,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10747,6 +12903,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10778,6 +12935,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10804,8 +12962,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -10838,6 +12998,7 @@ export interface operations {
             201: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10871,10 +13032,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -10899,6 +13089,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10923,6 +13114,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10943,11 +13135,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed. */
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -10975,6 +13171,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11006,6 +13203,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11031,6 +13229,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11056,7 +13255,10 @@ export interface operations {
     delete_web_call_key_v1_agents__agent_id__web_keys__key_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The agent's `id`, from `GET /v1/agents` or the response that created it.
@@ -11077,6 +13279,7 @@ export interface operations {
             204: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11084,10 +13287,39 @@ export interface operations {
                 };
                 content?: never;
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -11112,6 +13344,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11136,6 +13369,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11160,6 +13394,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11191,6 +13426,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11217,8 +13453,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -11253,6 +13491,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11286,10 +13525,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -11314,6 +13582,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11338,6 +13607,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11358,11 +13628,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed. */
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11390,6 +13664,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11421,6 +13696,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11446,6 +13722,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11468,10 +13745,1922 @@ export interface operations {
             };
         };
     };
+    end_call_v1_calls__call_id__end_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
+                "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The call's `id` (`call_…`), from `POST /v1/calls`, `GET /v1/calls` or a call webhook.
+                 * @example call_8f3a1c2e9b7d4f60a1e2c3d4
+                 */
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "cmd_5b1f0c9d7e2a4b6c8d0e1f2a",
+                     *       "object": "call_action",
+                     *       "call_id": "call_8f3a1c2e9b7d4f60a1e2c3d4",
+                     *       "action": "end",
+                     *       "status": "started",
+                     *       "agent_muted": false,
+                     *       "caller_muted": false,
+                     *       "sandbox": false
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             *     - `sandbox_key`: This is a sandbox key and the call is a real one.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the calls:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the calls:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No call with id call_0b1c2d3e4f5a6b7c8d9e0f1a.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No call with id call_0b1c2d3e4f5a6b7c8d9e0f1a."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `call_not_live`: The call has ended, or its agent is not on the line yet.
+             *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "call_not_live",
+                     *         "message": "This call is not live: it has ended, or nobody has answered it yet.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This call is not live: it has ended, or nobody has answered it yet."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`.
+             *     - `idempotency_key_reused`: This `Idempotency-Key` was used before with a different request body.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `upstream_error`: The agent tried and could not do this. */
+            502: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "upstream_error",
+                     *         "message": "The agent could not do this. Try again.",
+                     *         "status": 502,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "The agent could not do this. Try again."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: Live calls can't be reached just now. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Live calls can't be reached just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Live calls can't be reached just now. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `agent_timeout`: The agent on a live call did not answer a command within five seconds. It may still do it. */
+            504: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "agent_timeout",
+                     *         "message": "The agent did not answer in time, and may still do this. Follow the call's events, or send the request again with the same Idempotency-Key.",
+                     *         "status": 504,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "The agent did not answer in time, and may still do this. Follow the call's events, or send the request again with the same Idempotency-Key."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    transfer_call_v1_calls__call_id__transfer_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
+                "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The call's `id` (`call_…`), from `POST /v1/calls`, `GET /v1/calls` or a call webhook.
+                 * @example call_8f3a1c2e9b7d4f60a1e2c3d4
+                 */
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "to": "+14155550199",
+                 *       "message": "I'll put you through to the billing team now."
+                 *     }
+                 */
+                "application/json": components["schemas"]["CallTransfer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "cmd_5b1f0c9d7e2a4b6c8d0e1f2a",
+                     *       "object": "call_action",
+                     *       "call_id": "call_8f3a1c2e9b7d4f60a1e2c3d4",
+                     *       "action": "transfer",
+                     *       "status": "started",
+                     *       "agent_muted": false,
+                     *       "caller_muted": false,
+                     *       "sandbox": false
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: Outbound calling is off for your account, or the account is deactivated.
+             *     - `sandbox_key`: This is a sandbox key and the call is a real one.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the calls:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the calls:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No call with id call_0b1c2d3e4f5a6b7c8d9e0f1a.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No call with id call_0b1c2d3e4f5a6b7c8d9e0f1a."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `call_not_live`: The call has ended, or its agent is not on the line yet.
+             *     - `transfer_in_progress`: The call is already being transferred.
+             *     - `cannot_transfer`: The call has no phone line to transfer: it is a browser call.
+             *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "call_not_live",
+                     *         "message": "This call is not live: it has ended, or nobody has answered it yet.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This call is not live: it has ended, or nobody has answered it yet."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`.
+             *     - `idempotency_key_reused`: This `Idempotency-Key` was used before with a different request body.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `upstream_error`: The agent tried and could not do this. */
+            502: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "upstream_error",
+                     *         "message": "The agent could not do this. Try again.",
+                     *         "status": 502,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "The agent could not do this. Try again."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: Live calls can't be reached just now, or the number could not be checked. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Live calls can't be reached just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Live calls can't be reached just now. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `agent_timeout`: The agent on a live call did not answer a command within five seconds. It may still do it. */
+            504: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "agent_timeout",
+                     *         "message": "The agent did not answer in time, and may still do this. Follow the call's events, or send the request again with the same Idempotency-Key.",
+                     *         "status": 504,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "The agent did not answer in time, and may still do this. Follow the call's events, or send the request again with the same Idempotency-Key."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    say_on_call_v1_calls__call_id__say_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
+                "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The call's `id` (`call_…`), from `POST /v1/calls`, `GET /v1/calls` or a call webhook.
+                 * @example call_8f3a1c2e9b7d4f60a1e2c3d4
+                 */
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "text": "I've just checked: we can also see you on Wednesday at 10am.",
+                 *       "interrupt": true,
+                 *       "end_after": false
+                 *     }
+                 */
+                "application/json": components["schemas"]["CallSay"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "cmd_5b1f0c9d7e2a4b6c8d0e1f2a",
+                     *       "object": "call_action",
+                     *       "call_id": "call_8f3a1c2e9b7d4f60a1e2c3d4",
+                     *       "action": "say",
+                     *       "status": "started",
+                     *       "agent_muted": false,
+                     *       "caller_muted": false,
+                     *       "sandbox": false
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             *     - `sandbox_key`: This is a sandbox key and the call is a real one.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the calls:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the calls:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No call with id call_0b1c2d3e4f5a6b7c8d9e0f1a.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No call with id call_0b1c2d3e4f5a6b7c8d9e0f1a."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `call_not_live`: The call has ended, or its agent is not on the line yet.
+             *     - `agent_muted`: The agent was asked to say something while it is muted.
+             *     - `agent_busy`: The agent can't speak at this moment, for example while it works out whether a voicemail picked up.
+             *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "call_not_live",
+                     *         "message": "This call is not live: it has ended, or nobody has answered it yet.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This call is not live: it has ended, or nobody has answered it yet."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`.
+             *     - `idempotency_key_reused`: This `Idempotency-Key` was used before with a different request body.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `upstream_error`: The agent tried and could not do this. */
+            502: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "upstream_error",
+                     *         "message": "The agent could not do this. Try again.",
+                     *         "status": 502,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "The agent could not do this. Try again."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: Live calls can't be reached just now. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Live calls can't be reached just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Live calls can't be reached just now. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `agent_timeout`: The agent on a live call did not answer a command within five seconds. It may still do it. */
+            504: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "agent_timeout",
+                     *         "message": "The agent did not answer in time, and may still do this. Follow the call's events, or send the request again with the same Idempotency-Key.",
+                     *         "status": 504,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "The agent did not answer in time, and may still do this. Follow the call's events, or send the request again with the same Idempotency-Key."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mute_call_v1_calls__call_id__mute_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
+                "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The call's `id` (`call_…`), from `POST /v1/calls`, `GET /v1/calls` or a call webhook.
+                 * @example call_8f3a1c2e9b7d4f60a1e2c3d4
+                 */
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "target": "agent"
+                 *     }
+                 */
+                "application/json": components["schemas"]["CallMute"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "cmd_5b1f0c9d7e2a4b6c8d0e1f2a",
+                     *       "object": "call_action",
+                     *       "call_id": "call_8f3a1c2e9b7d4f60a1e2c3d4",
+                     *       "action": "mute",
+                     *       "status": "done",
+                     *       "agent_muted": true,
+                     *       "caller_muted": false,
+                     *       "sandbox": false
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             *     - `sandbox_key`: This is a sandbox key and the call is a real one.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the calls:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the calls:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No call with id call_0b1c2d3e4f5a6b7c8d9e0f1a.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No call with id call_0b1c2d3e4f5a6b7c8d9e0f1a."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `call_not_live`: The call has ended, or its agent is not on the line yet.
+             *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "call_not_live",
+                     *         "message": "This call is not live: it has ended, or nobody has answered it yet.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This call is not live: it has ended, or nobody has answered it yet."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`.
+             *     - `idempotency_key_reused`: This `Idempotency-Key` was used before with a different request body.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `upstream_error`: The agent tried and could not do this. */
+            502: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "upstream_error",
+                     *         "message": "The agent could not do this. Try again.",
+                     *         "status": 502,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "The agent could not do this. Try again."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: Live calls can't be reached just now. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Live calls can't be reached just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Live calls can't be reached just now. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `agent_timeout`: The agent on a live call did not answer a command within five seconds. It may still do it. */
+            504: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "agent_timeout",
+                     *         "message": "The agent did not answer in time, and may still do this. Follow the call's events, or send the request again with the same Idempotency-Key.",
+                     *         "status": 504,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "The agent did not answer in time, and may still do this. Follow the call's events, or send the request again with the same Idempotency-Key."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unmute_call_v1_calls__call_id__unmute_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
+                "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The call's `id` (`call_…`), from `POST /v1/calls`, `GET /v1/calls` or a call webhook.
+                 * @example call_8f3a1c2e9b7d4f60a1e2c3d4
+                 */
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "target": "agent"
+                 *     }
+                 */
+                "application/json": components["schemas"]["CallMute"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "cmd_5b1f0c9d7e2a4b6c8d0e1f2a",
+                     *       "object": "call_action",
+                     *       "call_id": "call_8f3a1c2e9b7d4f60a1e2c3d4",
+                     *       "action": "unmute",
+                     *       "status": "done",
+                     *       "agent_muted": false,
+                     *       "caller_muted": false,
+                     *       "sandbox": false
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             *     - `sandbox_key`: This is a sandbox key and the call is a real one.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the calls:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the calls:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No call with id call_0b1c2d3e4f5a6b7c8d9e0f1a.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No call with id call_0b1c2d3e4f5a6b7c8d9e0f1a."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `call_not_live`: The call has ended, or its agent is not on the line yet.
+             *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "call_not_live",
+                     *         "message": "This call is not live: it has ended, or nobody has answered it yet.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This call is not live: it has ended, or nobody has answered it yet."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`.
+             *     - `idempotency_key_reused`: This `Idempotency-Key` was used before with a different request body.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `upstream_error`: The agent tried and could not do this. */
+            502: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "upstream_error",
+                     *         "message": "The agent could not do this. Try again.",
+                     *         "status": 502,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "The agent could not do this. Try again."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: Live calls can't be reached just now. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Live calls can't be reached just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Live calls can't be reached just now. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `agent_timeout`: The agent on a live call did not answer a command within five seconds. It may still do it. */
+            504: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "agent_timeout",
+                     *         "message": "The agent did not answer in time, and may still do this. Follow the call's events, or send the request again with the same Idempotency-Key.",
+                     *         "status": 504,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "The agent did not answer in time, and may still do this. Follow the call's events, or send the request again with the same Idempotency-Key."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    call_events_v1_calls__call_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Resume after this event: the `id` of the last one you handled. A browser's EventSource sends it by itself when it reconnects. */
+                "Last-Event-ID"?: string | null;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The call's `id` (`call_…`), from `POST /v1/calls`, `GET /v1/calls` or a call webhook.
+                 * @example call_8f3a1c2e9b7d4f60a1e2c3d4
+                 */
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events, until the call ends. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example id: 1764687603000-1
+                     *     event: call.status
+                     *     data: {"id": "1764687603000-1", "object": "event", "event": "call.status", "call_id": "call_8f3a1c2e9b7d4f60a1e2c3d4", "created_at": "2026-12-02T15:00:09.120000+00:00", "data": {"status": "in_progress"}}
+                     *
+                     *     id: 1764687603000-2
+                     *     event: transcript
+                     *     data: {"id": "1764687603000-2", "object": "event", "event": "transcript", "call_id": "call_8f3a1c2e9b7d4f60a1e2c3d4", "created_at": "2026-12-02T15:00:12.480000+00:00", "data": {"segment_id": "seg_1", "role": "assistant", "text": "Hi, Bright Smile Dental here. How can I help?", "final": true, "interrupted": false}}
+                     *
+                     *     : keep-alive
+                     *
+                     *     id: 1764687603000-3
+                     *     event: call.ended
+                     *     data: {"id": "1764687603000-3", "object": "event", "event": "call.ended", "call_id": "call_8f3a1c2e9b7d4f60a1e2c3d4", "created_at": "2026-12-02T15:01:50.002000+00:00", "data": {"status": "completed", "disconnect_reason": "user"}}
+                     */
+                    "text/event-stream": string;
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             *     - `sandbox_key`: This is a sandbox key and the call is a real one.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the calls:read scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the calls:read scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No call with id call_0b1c2d3e4f5a6b7c8d9e0f1a.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No call with id call_0b1c2d3e4f5a6b7c8d9e0f1a."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `call_not_live`: The call is over and there is nothing more to send. Its events are kept for 15 minutes after it ends. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "call_not_live",
+                     *         "message": "This call is not live: it has ended, or nobody has answered it yet.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This call is not live: it has ended, or nobody has answered it yet."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers).
+             *     - `stream_limit`: Your account has as many live event streams open as it may (20 by default).
+             */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: Live calls can't be reached just now. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Live calls can't be reached just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Live calls can't be reached just now. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_balance_v1_billing_balance_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -11481,6 +15670,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11506,10 +15696,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -11534,6 +15753,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11559,6 +15779,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11591,7 +15812,10 @@ export interface operations {
                 /** @description `day`: one line per day and component. `agent`: one per agent. */
                 group_by?: "day" | "agent";
             };
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -11601,6 +15825,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11638,10 +15863,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -11666,6 +15920,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11690,6 +15945,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11721,6 +15977,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11747,8 +16004,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path?: never;
             cookie?: never;
@@ -11768,6 +16027,7 @@ export interface operations {
             201: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11790,10 +16050,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -11818,6 +16107,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11838,11 +16128,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed. */
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11870,6 +16164,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11901,6 +16196,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11925,6 +16221,7 @@ export interface operations {
             502: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11950,6 +16247,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -11980,7 +16278,10 @@ export interface operations {
                 /** @description Id of the last campaign on the previous page. */
                 starting_after?: number | null;
             };
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -11990,6 +16291,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12031,10 +16333,15 @@ export interface operations {
                     };
                 };
             };
-            /** @description - `bad_request`: `starting_after` is not one of your campaigns. */
+            /**
+             * @description - `bad_request`: `starting_after` is not one of your campaigns.
+             *     - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
             400: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12059,6 +16366,7 @@ export interface operations {
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12083,6 +16391,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12107,6 +16416,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12138,6 +16448,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12164,8 +16475,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path?: never;
             cookie?: never;
@@ -12208,6 +16521,7 @@ export interface operations {
             201: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12242,10 +16556,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12267,6 +16610,7 @@ export interface operations {
             402: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12294,6 +16638,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12318,6 +16663,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12338,11 +16684,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed. */
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12371,6 +16721,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12402,6 +16753,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12427,6 +16779,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12452,7 +16805,10 @@ export interface operations {
     get_campaign_v1_campaigns__campaign_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The campaign's `id`, from `GET /v1/campaigns` or the response that created it.
@@ -12468,6 +16824,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12502,10 +16859,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12530,6 +16916,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12554,6 +16941,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12578,6 +16966,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12609,6 +16998,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12634,7 +17024,10 @@ export interface operations {
     delete_campaign_v1_campaigns__campaign_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The campaign's `id`, from `GET /v1/campaigns` or the response that created it.
@@ -12650,6 +17043,7 @@ export interface operations {
             204: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12657,10 +17051,39 @@ export interface operations {
                 };
                 content?: never;
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12685,6 +17108,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12709,6 +17133,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12733,6 +17158,7 @@ export interface operations {
             409: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12757,6 +17183,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12788,6 +17215,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12814,8 +17242,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -12832,6 +17262,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12866,10 +17297,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12891,6 +17351,7 @@ export interface operations {
             402: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12914,11 +17375,12 @@ export interface operations {
             /**
              * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
              *     - `forbidden`: Outbound calling is off for your account, or the account is deactivated.
-             *     - `sandbox_key`: A sandbox key tried to start or resume a campaign made with a live key.
+             *     - `sandbox_key`: A sandbox key tried to start or resume a campaign made with a live key, or to control or follow a real call.
              */
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12943,6 +17405,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12966,11 +17429,13 @@ export interface operations {
             /**
              * @description - `conflict`: Only a draft campaign can be started.
              *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
              */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -12998,6 +17463,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13029,6 +17495,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13055,8 +17522,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -13073,6 +17542,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13107,10 +17577,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -13135,6 +17634,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13159,6 +17659,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13182,11 +17683,13 @@ export interface operations {
             /**
              * @description - `conflict`: Only a running campaign can be paused.
              *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
              */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13214,6 +17717,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13245,6 +17749,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13271,8 +17776,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -13289,6 +17796,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13323,10 +17831,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -13348,6 +17885,7 @@ export interface operations {
             402: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13371,11 +17909,12 @@ export interface operations {
             /**
              * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
              *     - `forbidden`: Outbound calling is off for your account, or the account is deactivated.
-             *     - `sandbox_key`: A sandbox key tried to start or resume a campaign made with a live key.
+             *     - `sandbox_key`: A sandbox key tried to start or resume a campaign made with a live key, or to control or follow a real call.
              */
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13400,6 +17939,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13423,11 +17963,13 @@ export interface operations {
             /**
              * @description - `conflict`: Only a paused campaign can be resumed.
              *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
              */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13455,6 +17997,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13486,6 +18029,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13511,6 +18055,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13537,8 +18082,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -13555,6 +18102,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13589,10 +18137,39 @@ export interface operations {
                     };
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -13617,6 +18194,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13641,6 +18219,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13664,11 +18243,13 @@ export interface operations {
             /**
              * @description - `conflict`: The campaign is already completed, cancelled or failed.
              *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
              */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13696,6 +18277,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13727,6 +18309,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13757,7 +18340,10 @@ export interface operations {
                 /** @description The `to` of the last row on the previous page. */
                 starting_after?: string | null;
             };
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path: {
                 /**
                  * @description The campaign's `id`, from `GET /v1/campaigns` or the response that created it.
@@ -13773,6 +18359,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13811,10 +18398,15 @@ export interface operations {
                     };
                 };
             };
-            /** @description - `bad_request`: `starting_after` is not a contact in this campaign. */
+            /**
+             * @description - `bad_request`: `starting_after` is not a contact in this campaign.
+             *     - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
             400: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13839,6 +18431,7 @@ export interface operations {
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -13863,6 +18456,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13887,6 +18481,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13911,6 +18506,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13942,6 +18538,3955 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_sip_trunks_v1_sip_trunks_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "object": "list",
+                     *       "data": [
+                     *         {
+                     *           "id": "ST_a1b2c3d4e5f6",
+                     *           "object": "sip_trunk",
+                     *           "name": "Main line",
+                     *           "address": "example.pstn.twilio.com",
+                     *           "numbers": [
+                     *             "+14155550100"
+                     *           ],
+                     *           "auth_username": "nexavoxa",
+                     *           "has_password": true
+                     *         }
+                     *       ],
+                     *       "has_more": false,
+                     *       "next_starting_after": null
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the phone_numbers:read scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the phone_numbers:read scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: The phone system (LiveKit) could not be reached just now. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Could not reach the phone system just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not reach the phone system just now. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_sip_trunk_v1_sip_trunks_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
+                "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Main line",
+                 *       "address": "example.pstn.twilio.com",
+                 *       "phone_number": "+14155550100",
+                 *       "auth_username": "nexavoxa",
+                 *       "auth_password": "EXAMPLE_not_a_real_password"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SipTrunkCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "ST_a1b2c3d4e5f6",
+                     *       "object": "sip_trunk",
+                     *       "name": "Main line",
+                     *       "address": "example.pstn.twilio.com",
+                     *       "numbers": [
+                     *         "+14155550100"
+                     *       ],
+                     *       "auth_username": "nexavoxa",
+                     *       "has_password": true
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: Outbound calling is off for your account, or the account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the phone_numbers:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the phone_numbers:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "idempotency_in_progress",
+                     *         "message": "A request with this Idempotency-Key is still being processed. Retry shortly.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "A request with this Idempotency-Key is still being processed. Retry shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`.
+             *     - `idempotency_key_reused`: This `Idempotency-Key` was used before with a different request body.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: The phone system (LiveKit) could not be reached just now. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Could not reach the phone system just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not reach the phone system just now. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_sip_trunk_v1_sip_trunks__trunk_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The outbound trunk's `id` (`ST_…`), from `GET /v1/sip-trunks`.
+                 * @example ST_a1b2c3d4e5f6
+                 */
+                trunk_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "ST_a1b2c3d4e5f6",
+                     *       "object": "sip_trunk",
+                     *       "name": "Main line",
+                     *       "address": "example.pstn.twilio.com",
+                     *       "numbers": [
+                     *         "+14155550100"
+                     *       ],
+                     *       "auth_username": "nexavoxa",
+                     *       "has_password": true
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the phone_numbers:read scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the phone_numbers:read scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No SIP trunk with id ST_a1b2c3d4e5f6.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No SIP trunk with id ST_a1b2c3d4e5f6."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: The phone system (LiveKit) could not be reached just now. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Could not reach the phone system just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not reach the phone system just now. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_sip_trunk_v1_sip_trunks__trunk_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The outbound trunk's `id` (`ST_…`), from `GET /v1/sip-trunks`.
+                 * @example ST_a1b2c3d4e5f6
+                 */
+                trunk_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the phone_numbers:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the phone_numbers:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No SIP trunk with id ST_a1b2c3d4e5f6.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No SIP trunk with id ST_a1b2c3d4e5f6."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `conflict`: A scheduled, running or paused campaign calls from this trunk. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "conflict",
+                     *         "message": "This trunk is used by campaign 7. Wait for it to finish or cancel it, then delete the trunk.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This trunk is used by campaign 7. Wait for it to finish or cancel it, then delete the trunk."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: The phone system (LiveKit) could not be reached just now. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Could not reach the phone system just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not reach the phone system just now. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_messages_v1_messages_get: {
+        parameters: {
+            query?: {
+                /** @description Page size, 1 to 100. */
+                limit?: number;
+                /** @description Id of the last message on the previous page. */
+                starting_after?: number | null;
+                /** @description Only texts to or from this person. E.164; send the + as %2B. */
+                number?: string | null;
+                /** @description `inbound` for texts you received, `outbound` for texts you sent. */
+                direction?: ("inbound" | "outbound") | null;
+                /** @description Only texts with this status. */
+                status?: ("received" | "queued" | "sent" | "delivered" | "failed") | null;
+                /** @description Only texts sent or received after this time: ISO 8601, e.g. 2026-12-01T09:00:00Z (no offset means UTC). */
+                created_after?: string | null;
+                /** @description Only texts sent or received before this time: ISO 8601. */
+                created_before?: string | null;
+            };
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "object": "list",
+                     *       "data": [
+                     *         {
+                     *           "id": 8125,
+                     *           "object": "message",
+                     *           "channel": "sms",
+                     *           "direction": "inbound",
+                     *           "from": "+14155550123",
+                     *           "to": "+14155550100",
+                     *           "contact_id": 318,
+                     *           "body": "C",
+                     *           "status": "received",
+                     *           "error": null,
+                     *           "source": null,
+                     *           "sandbox": false,
+                     *           "created_at": "2026-12-02T15:14:20.118404+00:00"
+                     *         },
+                     *         {
+                     *           "id": 8124,
+                     *           "object": "message",
+                     *           "channel": "sms",
+                     *           "direction": "outbound",
+                     *           "from": "+14155550100",
+                     *           "to": "+14155550123",
+                     *           "contact_id": 318,
+                     *           "body": "Hi Maria, your cleaning is on Tuesday at 3pm. Reply C to confirm.",
+                     *           "status": "delivered",
+                     *           "error": null,
+                     *           "source": "owner",
+                     *           "sandbox": false,
+                     *           "created_at": "2026-12-02T15:12:07.552190+00:00"
+                     *         }
+                     *       ],
+                     *       "has_more": true,
+                     *       "next_starting_after": 8124
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `bad_request`: `starting_after` is not one of your messages.
+             *     - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "No message with id 8124.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No message with id 8124."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the messages:read scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the messages:read scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    send_message_v1_messages_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
+                "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "to": "+14155550123",
+                 *       "body": "Hi Maria, your cleaning is on Tuesday at 3pm. Reply C to confirm."
+                 *     }
+                 */
+                "application/json": components["schemas"]["MessageCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 8124,
+                     *       "object": "message",
+                     *       "channel": "sms",
+                     *       "direction": "outbound",
+                     *       "from": "+14155550100",
+                     *       "to": "+14155550123",
+                     *       "contact_id": 318,
+                     *       "body": "Hi Maria, your cleaning is on Tuesday at 3pm. Reply C to confirm.",
+                     *       "status": "queued",
+                     *       "error": null,
+                     *       "source": "owner",
+                     *       "sandbox": false,
+                     *       "created_at": "2026-12-02T15:12:07.552190+00:00"
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The Twilio connection is the organisation's, not yours, and only an organisation admin may text on it; or the account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the messages:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the messages:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `recipient_opted_out`: The person replied STOP, so they can't be texted. Nothing was sent.
+             *     - `conflict`: No working Twilio connection: connect or reconnect it.
+             *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "recipient_opted_out",
+                     *         "message": "This person replied STOP and asked not to get texts. Nothing was sent.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This person replied STOP and asked not to get texts. Nothing was sent."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`.
+             *     - `idempotency_key_reused`: This `Idempotency-Key` was used before with a different request body.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit, or more texts than your account may send in a minute. */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_opt_out_status_v1_messages_opt_out_status_get: {
+        parameters: {
+            query: {
+                /**
+                 * @description The number to check, E.164; send the + as %2B.
+                 * @example +14155550123
+                 */
+                number: string;
+            };
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "object": "opt_out_status",
+                     *       "number": "+14155550123",
+                     *       "opted_out": true,
+                     *       "opted_out_at": "2026-12-01T18:30:02.441873+00:00"
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the messages:read scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the messages:read scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_message_v1_messages__message_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The message's `id`, from `GET /v1/messages` or the response that sent it.
+                 * @example 8124
+                 */
+                message_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 8124,
+                     *       "object": "message",
+                     *       "channel": "sms",
+                     *       "direction": "outbound",
+                     *       "from": "+14155550100",
+                     *       "to": "+14155550123",
+                     *       "contact_id": 318,
+                     *       "body": "Hi Maria, your cleaning is on Tuesday at 3pm. Reply C to confirm.",
+                     *       "status": "delivered",
+                     *       "error": null,
+                     *       "source": "owner",
+                     *       "sandbox": false,
+                     *       "created_at": "2026-12-02T15:12:07.552190+00:00"
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the messages:read scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the messages:read scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No message with id 8124.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No message with id 8124."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_contacts_v1_contacts_get: {
+        parameters: {
+            query?: {
+                /** @description Page size, 1 to 100. */
+                limit?: number;
+                /** @description Id of the last contact on the previous page. */
+                starting_after?: number | null;
+                /** @description Part of a name, an email address or a tag, or at least three digits of the number. */
+                search?: string | null;
+                /** @description Only contacts with this status. */
+                status?: ("new" | "active" | "customer" | "lost") | null;
+                /** @description Also list website-chat visitors who left neither a number nor an email. */
+                include_visitors?: boolean;
+            };
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "object": "list",
+                     *       "data": [
+                     *         {
+                     *           "id": 318,
+                     *           "object": "contact",
+                     *           "name": "Maria Lopez",
+                     *           "display_name": "Maria Lopez",
+                     *           "phone": "+14155550123",
+                     *           "email": "maria@example.com",
+                     *           "status": "active",
+                     *           "source": "call",
+                     *           "tags": [
+                     *             "cleaning",
+                     *             "vip"
+                     *           ],
+                     *           "sms_opted_out": false,
+                     *           "sms_opted_out_at": null,
+                     *           "call_count": 2,
+                     *           "first_seen_at": "2026-11-18T10:02:41.300125+00:00",
+                     *           "last_seen_at": "2026-12-02T15:14:20.118404+00:00",
+                     *           "created_at": "2026-11-18T10:02:41.300125+00:00",
+                     *           "updated_at": "2026-12-02T15:14:20.120377+00:00"
+                     *         }
+                     *       ],
+                     *       "has_more": true,
+                     *       "next_starting_after": 318
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `bad_request`: `starting_after` is not one of your contacts.
+             *     - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "No contact with id 318.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No contact with id 318."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the contacts:read scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the contacts:read scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_contact_v1_contacts_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
+                "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "phone": "+14155550123",
+                 *       "email": "maria@example.com",
+                 *       "name": "Maria Lopez",
+                 *       "notes": "Prefers afternoon appointments.",
+                 *       "tags": [
+                 *         "cleaning",
+                 *         "vip"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["ContactCreate"];
+            };
+        };
+        responses: {
+            /** @description You already had this contact; it is returned unchanged. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 318,
+                     *       "object": "contact",
+                     *       "name": "Maria Lopez",
+                     *       "display_name": "Maria Lopez",
+                     *       "phone": "+14155550123",
+                     *       "email": "maria@example.com",
+                     *       "status": "active",
+                     *       "source": "call",
+                     *       "tags": [
+                     *         "cleaning",
+                     *         "vip"
+                     *       ],
+                     *       "sms_opted_out": false,
+                     *       "sms_opted_out_at": null,
+                     *       "call_count": 2,
+                     *       "first_seen_at": "2026-11-18T10:02:41.300125+00:00",
+                     *       "last_seen_at": "2026-12-02T15:14:20.118404+00:00",
+                     *       "created_at": "2026-11-18T10:02:41.300125+00:00",
+                     *       "updated_at": "2026-12-02T15:14:20.120377+00:00",
+                     *       "notes": "Prefers afternoon appointments.",
+                     *       "created": false
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 318,
+                     *       "object": "contact",
+                     *       "name": "Maria Lopez",
+                     *       "display_name": "Maria Lopez",
+                     *       "phone": "+14155550123",
+                     *       "email": "maria@example.com",
+                     *       "status": "new",
+                     *       "source": "manual",
+                     *       "tags": [
+                     *         "cleaning",
+                     *         "vip"
+                     *       ],
+                     *       "sms_opted_out": false,
+                     *       "sms_opted_out_at": null,
+                     *       "call_count": 0,
+                     *       "first_seen_at": "2026-12-02T15:10:00.204518+00:00",
+                     *       "last_seen_at": "2026-12-02T15:10:00.204518+00:00",
+                     *       "created_at": "2026-12-02T15:10:00.204518+00:00",
+                     *       "updated_at": "2026-12-02T15:10:00.204518+00:00",
+                     *       "notes": "Prefers afternoon appointments.",
+                     *       "created": true
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the contacts:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the contacts:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "idempotency_in_progress",
+                     *         "message": "A request with this Idempotency-Key is still being processed. Retry shortly.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "A request with this Idempotency-Key is still being processed. Retry shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`.
+             *     - `idempotency_key_reused`: This `Idempotency-Key` was used before with a different request body.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_contact_v1_contacts__contact_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The contact's `id`, from `GET /v1/contacts` or the `contact_id` of a message.
+                 * @example 318
+                 */
+                contact_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 318,
+                     *       "object": "contact",
+                     *       "name": "Maria Lopez",
+                     *       "display_name": "Maria Lopez",
+                     *       "phone": "+14155550123",
+                     *       "email": "maria@example.com",
+                     *       "status": "active",
+                     *       "source": "call",
+                     *       "tags": [
+                     *         "cleaning",
+                     *         "vip"
+                     *       ],
+                     *       "sms_opted_out": false,
+                     *       "sms_opted_out_at": null,
+                     *       "call_count": 2,
+                     *       "first_seen_at": "2026-11-18T10:02:41.300125+00:00",
+                     *       "last_seen_at": "2026-12-02T15:14:20.118404+00:00",
+                     *       "created_at": "2026-11-18T10:02:41.300125+00:00",
+                     *       "updated_at": "2026-12-02T15:14:20.120377+00:00",
+                     *       "notes": "Prefers afternoon appointments."
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the contacts:read scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the contacts:read scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No contact with id 318.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No contact with id 318."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_contact_v1_contacts__contact_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The contact's `id`, from `GET /v1/contacts` or the `contact_id` of a message.
+                 * @example 318
+                 */
+                contact_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: Only an organisation admin can delete the organisation's contacts; or the account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the contacts:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the contacts:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No contact with id 318.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No contact with id 318."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_contact_v1_contacts__contact_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
+                "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The contact's `id`, from `GET /v1/contacts` or the `contact_id` of a message.
+                 * @example 318
+                 */
+                contact_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "status": "customer",
+                 *       "tags": [
+                 *         "cleaning"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["ContactUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 318,
+                     *       "object": "contact",
+                     *       "name": "Maria Lopez",
+                     *       "display_name": "Maria Lopez",
+                     *       "phone": "+14155550123",
+                     *       "email": "maria@example.com",
+                     *       "status": "customer",
+                     *       "source": "call",
+                     *       "tags": [
+                     *         "cleaning"
+                     *       ],
+                     *       "sms_opted_out": false,
+                     *       "sms_opted_out_at": null,
+                     *       "call_count": 2,
+                     *       "first_seen_at": "2026-11-18T10:02:41.300125+00:00",
+                     *       "last_seen_at": "2026-12-02T15:14:20.118404+00:00",
+                     *       "created_at": "2026-11-18T10:02:41.300125+00:00",
+                     *       "updated_at": "2026-12-02T15:14:20.120377+00:00",
+                     *       "notes": "Prefers afternoon appointments."
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the contacts:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the contacts:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No contact with id 318.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No contact with id 318."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `conflict`: Another contact already has this email address.
+             *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "conflict",
+                     *         "message": "Another contact already has this email.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Another contact already has this email."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`.
+             *     - `idempotency_key_reused`: This `Idempotency-Key` was used before with a different request body.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_conversations_v1_conversations_get: {
+        parameters: {
+            query?: {
+                /** @description Page size, 1 to 100. */
+                limit?: number;
+                /** @description The `next_starting_after` of the previous page, as it was sent. */
+                starting_after?: string | null;
+            };
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "object": "list",
+                     *       "data": [
+                     *         {
+                     *           "id": 318,
+                     *           "object": "conversation",
+                     *           "contact": {
+                     *             "id": 318,
+                     *             "name": "Maria Lopez",
+                     *             "display_name": "Maria Lopez",
+                     *             "phone": "+14155550123",
+                     *             "email": "maria@example.com",
+                     *             "status": "active",
+                     *             "sms_opted_out": false
+                     *           },
+                     *           "last_item": {
+                     *             "type": "message",
+                     *             "channel": "sms",
+                     *             "direction": "inbound",
+                     *             "preview": "C",
+                     *             "created_at": "2026-12-02T15:14:20.118404+00:00"
+                     *           },
+                     *           "unread_count": 1
+                     *         }
+                     *       ],
+                     *       "has_more": true,
+                     *       "next_starting_after": "2026-12-02T15:14:20.118404Z~318"
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `bad_request`: `starting_after` is not the `next_starting_after` of a page before.
+             *     - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "starting_after must be the next_starting_after of the page before.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "starting_after must be the next_starting_after of the page before."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the conversations:read scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the conversations:read scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_conversation_v1_conversations__conversation_id__get: {
+        parameters: {
+            query?: {
+                /** @description Items to return, 1 to 100. */
+                limit?: number;
+                /** @description The `items.next_starting_after` of the previous page, as it was sent. */
+                starting_after?: string | null;
+            };
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The conversation's `id`, from `GET /v1/conversations`. It is the contact's id: a conversation is everything between you and one contact.
+                 * @example 318
+                 */
+                conversation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 318,
+                     *       "object": "conversation",
+                     *       "contact": {
+                     *         "id": 318,
+                     *         "name": "Maria Lopez",
+                     *         "display_name": "Maria Lopez",
+                     *         "phone": "+14155550123",
+                     *         "email": "maria@example.com",
+                     *         "status": "active",
+                     *         "sms_opted_out": false
+                     *       },
+                     *       "unread_count": 1,
+                     *       "last_read_at": "2026-12-02T15:12:07.552190+00:00",
+                     *       "read_up_to": "2026-12-02T15:14:20.118404+00:00",
+                     *       "reply_channels": [
+                     *         {
+                     *           "channel": "sms",
+                     *           "can_reply": true,
+                     *           "reason": null
+                     *         }
+                     *       ],
+                     *       "default_channel": "sms",
+                     *       "items": {
+                     *         "object": "list",
+                     *         "data": [
+                     *           {
+                     *             "object": "conversation_item",
+                     *             "type": "message",
+                     *             "created_at": "2026-12-02T15:14:20.118404+00:00",
+                     *             "message": {
+                     *               "id": 8125,
+                     *               "object": "message",
+                     *               "channel": "sms",
+                     *               "direction": "inbound",
+                     *               "from": "+14155550123",
+                     *               "to": "+14155550100",
+                     *               "contact_id": 318,
+                     *               "body": "C",
+                     *               "status": "received",
+                     *               "error": null,
+                     *               "source": null,
+                     *               "sandbox": false,
+                     *               "created_at": "2026-12-02T15:14:20.118404+00:00"
+                     *             },
+                     *             "call": null,
+                     *             "missed_call": null,
+                     *             "note": null
+                     *           },
+                     *           {
+                     *             "object": "conversation_item",
+                     *             "type": "message",
+                     *             "created_at": "2026-12-02T15:12:07.552190+00:00",
+                     *             "message": {
+                     *               "id": 8124,
+                     *               "object": "message",
+                     *               "channel": "sms",
+                     *               "direction": "outbound",
+                     *               "from": "+14155550100",
+                     *               "to": "+14155550123",
+                     *               "contact_id": 318,
+                     *               "body": "Hi Maria, your cleaning is on Tuesday at 3pm. Reply C to confirm.",
+                     *               "status": "delivered",
+                     *               "error": null,
+                     *               "source": "owner",
+                     *               "sandbox": false,
+                     *               "created_at": "2026-12-02T15:12:07.552190+00:00"
+                     *             },
+                     *             "call": null,
+                     *             "missed_call": null,
+                     *             "note": null
+                     *           },
+                     *           {
+                     *             "object": "conversation_item",
+                     *             "type": "note",
+                     *             "created_at": "2026-12-02T15:11:30.004871+00:00",
+                     *             "message": null,
+                     *             "call": null,
+                     *             "missed_call": null,
+                     *             "note": {
+                     *               "id": 8123,
+                     *               "body": "Moved from Monday.",
+                     *               "author": "Dana Reed"
+                     *             }
+                     *           },
+                     *           {
+                     *             "object": "conversation_item",
+                     *             "type": "call",
+                     *             "created_at": "2026-12-02T15:02:11+00:00",
+                     *             "message": null,
+                     *             "call": {
+                     *               "id": "call_8f3a1c2e9b7d4f60a1e2c3d4",
+                     *               "agent_name": "Front desk",
+                     *               "duration_secs": 96,
+                     *               "outcome": "booked",
+                     *               "content_visible": true,
+                     *               "outcome_detail": "Cleaning booked for Tuesday at 3pm.",
+                     *               "summary": "Maria booked a cleaning for Tuesday at 3pm.",
+                     *               "caller_said": "Hi, I'd like to book a cleaning for next week.",
+                     *               "has_recording": true
+                     *             },
+                     *             "missed_call": null,
+                     *             "note": null
+                     *           },
+                     *           {
+                     *             "object": "conversation_item",
+                     *             "type": "missed_call",
+                     *             "created_at": "2026-12-01T18:30:02.441873+00:00",
+                     *             "message": null,
+                     *             "call": null,
+                     *             "missed_call": {
+                     *               "id": 57,
+                     *               "reason": "no_agent",
+                     *               "texted_back": true
+                     *             },
+                     *             "note": null
+                     *           }
+                     *         ],
+                     *         "has_more": false,
+                     *         "next_starting_after": null
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `bad_request`: `starting_after` is not the `next_starting_after` of a page before.
+             *     - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "starting_after must be the next_starting_after of the page before.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "starting_after must be the next_starting_after of the page before."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the conversations:read scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the conversations:read scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No conversation with id 318.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No conversation with id 318."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reply_v1_conversations__conversation_id__reply_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
+                "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The conversation's `id`, from `GET /v1/conversations`. It is the contact's id: a conversation is everything between you and one contact.
+                 * @example 318
+                 */
+                conversation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "body": "Great, see you on Tuesday.",
+                 *       "channel": "sms"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ConversationReply"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 8126,
+                     *       "object": "message",
+                     *       "channel": "sms",
+                     *       "direction": "outbound",
+                     *       "from": "+14155550100",
+                     *       "to": "+14155550123",
+                     *       "contact_id": 318,
+                     *       "body": "Great, see you on Tuesday.",
+                     *       "status": "queued",
+                     *       "error": null,
+                     *       "source": "inbox",
+                     *       "sandbox": false,
+                     *       "created_at": "2026-12-02T15:16:44.730021+00:00"
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The Twilio connection is the organisation's, not yours, and only an organisation admin may text on it; or the account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the conversations:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the conversations:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No conversation with id 318.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No conversation with id 318."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `recipient_opted_out`: The person replied STOP, so they can't be texted. Nothing was sent.
+             *     - `conflict`: You can't reply on this channel now: it is not connected, they never wrote to you there, or the 24-hour Facebook or Instagram window has closed. `reply_channels` on the conversation says which channels you can use.
+             *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "recipient_opted_out",
+                     *         "message": "This person replied STOP and asked not to get texts. Nothing was sent.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This person replied STOP and asked not to get texts. Nothing was sent."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`.
+             *     - `idempotency_key_reused`: This `Idempotency-Key` was used before with a different request body.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit, or more texts than your account may send in a minute. */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mark_read_v1_conversations__conversation_id__read_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
+                "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The conversation's `id`, from `GET /v1/conversations`. It is the contact's id: a conversation is everything between you and one contact.
+                 * @example 318
+                 */
+                conversation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "up_to": "2026-12-02T15:14:20.118404Z"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ConversationRead"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 318,
+                     *       "object": "conversation",
+                     *       "unread_count": 0,
+                     *       "last_read_at": "2026-12-02T15:14:20.118404+00:00"
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the conversations:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the conversations:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No conversation with id 318.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No conversation with id 318."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "idempotency_in_progress",
+                     *         "message": "A request with this Idempotency-Key is still being processed. Retry shortly.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "A request with this Idempotency-Key is still being processed. Retry shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`.
+             *     - `idempotency_key_reused`: This `Idempotency-Key` was used before with a different request body.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -13967,7 +22512,10 @@ export interface operations {
     mcp_v1_mcp_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14012,6 +22560,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -14026,7 +22575,7 @@ export interface operations {
                      *         "content": [
                      *           {
                      *             "type": "text",
-                     *             "text": "{\n  \"agents\": [\n    {\n      \"id\": 42,\n      \"object\": \"agent\",\n      \"name\": \"Front desk\",\n      \"instructions\": \"You answer the phone for Bright Smile Dental. Book, move and cancel cleanings and check-ups, answer questions about opening hours and insurance, and take a message for anything else. Keep answers short.\",\n      \"welcome_message\": \"Hi, thanks for calling Bright Smile Dental. How can I help you today?\",\n      \"language\": \"en\",\n      \"voice\": \"ash\",\n      \"max_duration_secs\": 600,\n      \"knowledge_base_id\": \"4821_clinic_faq\",\n      \"greeting\": {\n        \"mode\": \"enabled\",\n        \"interruptible\": true\n      },\n      \"llm\": {\n        \"provider\": \"openai\",\n        \"model\": \"gpt-4o-mini\",\n        \"temperature\": 0.6\n      },\n      \"stt\": {\n        \"provider\": \"deepgram\",\n        \"model\": \"nova-3\",\n        \"language\": \"en-US\",\n        \"keyterms\": [\n          \"Bright Smile\",\n          \"Invisalign\"\n        ]\n      },\n      \"tts\": {\n        \"provider\": \"openai\",\n        \"model\": \"gpt-4o-mini-tts\",\n        \"voice\": \"ash\",\n        \"speed\": 1.0,\n        \"language\": \"en\",\n        \"pronunciation_hints\": null,\n        \"emotive\": true,\n        \"normalize\": true\n      },\n      \"realtime_options\": null,\n      \"conversation\": {\n        \"eagerness\": \"auto\",\n        \"min_speech_secs\": 0.4,\n        \"idle_hangup_secs\": 20,\n        \"ambient_sound\": null,\n        \"thinking_sound\": null\n      },\n      \"voicemail\": {\n        \"detection\": true,\n        \"outbound_only\": true,\n        \"mode\": \"fast\",\n        \"action\": \"leave_message\",\n        \"message\": \"Hi, this is Bright Smile Dental. Please call us back on 415 555 0100.\",\n        \"message_mode\": \"static\",\n        \"prompt\": null,\n        \"transfer_number\": null\n      },\n      \"privacy\": {\n        \"recording\": true,\n        \"redaction\": \"pci\",\n        \"zero_retention\": false\n      },\n      \"analysis\": {\n        \"summary\": true,\n        \"sentiment\": true\n      },\n      \"tools\": [\n        {\n          \"type\": \"end_call\"\n        }\n      ],\n      \"capture_fields\": [\n        {\n          \"key\": \"email\",\n          \"label\": \"Email\",\n          \"type\": \"email\",\n          \"source\": \"extract\",\n          \"enabled\": true,\n          \"confirm\": true,\n          \"required\": false\n        },\n        {\n          \"key\": \"preferred_day\",\n          \"label\": \"Preferred day\",\n          \"type\": \"text\",\n          \"source\": \"extract\",\n          \"enabled\": true,\n          \"confirm\": false,\n          \"required\": false\n        }\n      ],\n      \"created_at\": \"2026-12-01T09:12:44.512301\",\n      \"updated_at\": \"2026-12-02T16:40:03.117842\"\n    }\n  ],\n  \"has_more\": false,\n  \"next_starting_after\": null\n}"
+                     *             "text": "{\n  \"agents\": [\n    {\n      \"id\": 42,\n      \"object\": \"agent\",\n      \"name\": \"Front desk\",\n      \"instructions\": \"You answer the phone for Bright Smile Dental. Book, move and cancel cleanings and check-ups, answer questions about opening hours and insurance, and take a message for anything else. Keep answers short.\",\n      \"welcome_message\": \"Hi, thanks for calling Bright Smile Dental. How can I help you today?\",\n      \"language\": \"en\",\n      \"voice\": \"ash\",\n      \"max_duration_secs\": 600,\n      \"knowledge_base_id\": \"4821_clinic_faq\",\n      \"greeting\": {\n        \"mode\": \"enabled\",\n        \"interruptible\": true\n      },\n      \"llm\": {\n        \"provider\": \"openai\",\n        \"model\": \"gpt-4o-mini\",\n        \"temperature\": 0.6\n      },\n      \"stt\": {\n        \"provider\": \"deepgram\",\n        \"model\": \"nova-3\",\n        \"language\": \"en-US\",\n        \"keyterms\": [\n          \"Bright Smile\",\n          \"Invisalign\"\n        ]\n      },\n      \"tts\": {\n        \"provider\": \"openai\",\n        \"model\": \"gpt-4o-mini-tts\",\n        \"voice\": \"ash\",\n        \"speed\": 1.0,\n        \"language\": \"en\",\n        \"pronunciation_hints\": null,\n        \"emotive\": true,\n        \"normalize\": true\n      },\n      \"realtime_options\": null,\n      \"conversation\": {\n        \"eagerness\": \"auto\",\n        \"min_speech_secs\": 0.4,\n        \"idle_hangup_secs\": 20,\n        \"ambient_sound\": null,\n        \"thinking_sound\": null\n      },\n      \"voicemail\": {\n        \"detection\": true,\n        \"outbound_only\": true,\n        \"mode\": \"fast\",\n        \"action\": \"leave_message\",\n        \"message\": \"Hi, this is Bright Smile Dental. Please call us back on 415 555 0100.\",\n        \"message_mode\": \"static\",\n        \"prompt\": null,\n        \"transfer_number\": null\n      },\n      \"privacy\": {\n        \"recording\": true,\n        \"redaction\": \"pci\",\n        \"zero_retention\": false\n      },\n      \"analysis\": {\n        \"summary\": true,\n        \"sentiment\": true\n      },\n      \"tools\": [\n        {\n          \"type\": \"end_call\"\n        }\n      ],\n      \"capture_fields\": [\n        {\n          \"key\": \"email\",\n          \"label\": \"Email\",\n          \"type\": \"email\",\n          \"source\": \"extract\",\n          \"enabled\": true,\n          \"confirm\": true,\n          \"required\": false\n        },\n        {\n          \"key\": \"preferred_day\",\n          \"label\": \"Preferred day\",\n          \"type\": \"text\",\n          \"source\": \"extract\",\n          \"enabled\": true,\n          \"confirm\": false,\n          \"required\": false\n        }\n      ],\n      \"created_at\": \"2026-12-01T09:12:44.512301Z\",\n      \"updated_at\": \"2026-12-02T16:40:03.117842Z\"\n    }\n  ],\n  \"has_more\": false,\n  \"next_starting_after\": null\n}"
                      *           }
                      *         ],
                      *         "structuredContent": {
@@ -14121,8 +22670,8 @@ export interface operations {
                      *                   "required": false
                      *                 }
                      *               ],
-                     *               "created_at": "2026-12-01T09:12:44.512301",
-                     *               "updated_at": "2026-12-02T16:40:03.117842"
+                     *               "created_at": "2026-12-01T09:12:44.512301Z",
+                     *               "updated_at": "2026-12-02T16:40:03.117842Z"
                      *             }
                      *           ],
                      *           "has_more": false,
@@ -14135,10 +22684,39 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -14160,6 +22738,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -14185,6 +22764,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -14216,7 +22796,10 @@ export interface operations {
                  */
                 numbers: string;
             };
-            header?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14226,6 +22809,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -14235,10 +22819,39 @@ export interface operations {
                     "application/json": components["schemas"]["ReplyStatusResponse"];
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -14263,6 +22876,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -14287,6 +22901,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -14318,6 +22933,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -14342,6 +22958,7 @@ export interface operations {
             502: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -14368,8 +22985,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. Responses that are 5xx, 429, 401, 402 or 403 are not kept, so fixing the cause and retrying with the same key runs the request. */
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
                 "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
             };
             path: {
                 /**
@@ -14386,6 +23005,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -14395,10 +23015,39 @@ export interface operations {
                     "application/json": components["schemas"]["EnableRepliesResponse"];
                 };
             };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
             401: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -14423,6 +23072,7 @@ export interface operations {
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -14447,6 +23097,7 @@ export interface operations {
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -14470,11 +23121,13 @@ export interface operations {
             /**
              * @description - `conflict`: Twilio is not connected or stopped working, or replies are not available yet.
              *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
              */
             409: {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -14502,6 +23155,7 @@ export interface operations {
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -14533,6 +23187,7 @@ export interface operations {
                 headers: {
                     "Retry-After": components["headers"]["Retry-After"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -14557,6 +23212,7 @@ export interface operations {
             502: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
                     "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
                     "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
                     "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
@@ -14572,6 +23228,1599 @@ export interface operations {
                      *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
                      *       },
                      *       "detail": "We couldn't reach Twilio. Try again in a minute."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_phone_number_v1_phone_numbers__number_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The number's `id` from `GET /v1/phone-numbers` (a trunk id, `ST_…`), or the number itself in E.164 (send `+` as `%2B`).
+                 * @example ST_9c2d4e6f8a1b
+                 */
+                number_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "ST_9c2d4e6f8a1b",
+                     *       "object": "phone_number",
+                     *       "numbers": [
+                     *         "+14155550100"
+                     *       ],
+                     *       "name": "1187_Main line",
+                     *       "agent_id": 42,
+                     *       "dispatch_rule_id": "SDR_4f7a2c9e1b3d",
+                     *       "sip_uri": "sip:example.sip.livekit.cloud",
+                     *       "provider": "byo",
+                     *       "status": "active",
+                     *       "last_inbound_at": "2026-12-02T13:41:09.220114Z",
+                     *       "inbound_config_url": "https://api.example.com/nexavoxa/inbound",
+                     *       "inbound_config_last_error": "Your server didn't answer within 3 seconds.",
+                     *       "inbound_config_last_error_at": "2026-12-02T13:41:08.114209Z"
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the phone_numbers:read scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the phone_numbers:read scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No phone number or trunk ST_a1b2c3d4 on your account.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No phone number or trunk ST_a1b2c3d4 on your account."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: The phone system (LiveKit) could not be reached just now. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Could not reach the phone system just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not reach the phone system just now. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_phone_number_v1_phone_numbers__number_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The number's `id` from `GET /v1/phone-numbers` (a trunk id, `ST_…`), or the number itself in E.164 (send `+` as `%2B`).
+                 * @example ST_9c2d4e6f8a1b
+                 */
+                number_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the phone_numbers:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the phone_numbers:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No phone number or trunk ST_a1b2c3d4 on your account.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No phone number or trunk ST_a1b2c3d4 on your account."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: The phone system (LiveKit) could not be reached just now. Send the request again: it finishes what is left. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Could not reach the phone system just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not reach the phone system just now. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_phone_number_v1_phone_numbers__number_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
+                "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The number's `id` from `GET /v1/phone-numbers` (a trunk id, `ST_…`), or the number itself in E.164 (send `+` as `%2B`).
+                 * @example ST_9c2d4e6f8a1b
+                 */
+                number_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Main line",
+                 *       "inbound_config_url": "https://api.example.com/nexavoxa/inbound"
+                 *     }
+                 */
+                "application/json": components["schemas"]["PhoneNumberUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "ST_9c2d4e6f8a1b",
+                     *       "object": "phone_number",
+                     *       "numbers": [
+                     *         "+14155550100"
+                     *       ],
+                     *       "name": "1187_Main line",
+                     *       "agent_id": 42,
+                     *       "dispatch_rule_id": "SDR_4f7a2c9e1b3d",
+                     *       "sip_uri": "sip:example.sip.livekit.cloud",
+                     *       "provider": "byo",
+                     *       "status": "active",
+                     *       "last_inbound_at": "2026-12-02T13:41:09.220114Z",
+                     *       "inbound_config_url": "https://api.example.com/nexavoxa/inbound",
+                     *       "inbound_config_last_error": null,
+                     *       "inbound_config_last_error_at": null,
+                     *       "inbound_config_secret": "whsec_EXAMPLE_signing_secret_not_real_0000000"
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the phone_numbers:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the phone_numbers:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No phone number or trunk ST_a1b2c3d4 on your account.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No phone number or trunk ST_a1b2c3d4 on your account."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "idempotency_in_progress",
+                     *         "message": "A request with this Idempotency-Key is still being processed. Retry shortly.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "A request with this Idempotency-Key is still being processed. Retry shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`.
+             *     - `idempotency_key_reused`: This `Idempotency-Key` was used before with a different request body.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: The phone system (LiveKit) could not be reached just now. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Could not reach the phone system just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not reach the phone system just now. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unassign_phone_number_v1_phone_numbers__number_id__unassign_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
+                "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The number's `id` from `GET /v1/phone-numbers` (a trunk id, `ST_…`), or the number itself in E.164 (send `+` as `%2B`).
+                 * @example ST_9c2d4e6f8a1b
+                 */
+                number_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "ST_9c2d4e6f8a1b",
+                     *       "object": "phone_number",
+                     *       "numbers": [
+                     *         "+14155550100"
+                     *       ],
+                     *       "name": "1187_Main line",
+                     *       "agent_id": null,
+                     *       "dispatch_rule_id": null,
+                     *       "sip_uri": "sip:example.sip.livekit.cloud",
+                     *       "provider": "byo",
+                     *       "status": "active",
+                     *       "last_inbound_at": "2026-12-02T13:41:09.220114Z",
+                     *       "inbound_config_url": null,
+                     *       "inbound_config_last_error": null,
+                     *       "inbound_config_last_error_at": null
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the phone_numbers:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the phone_numbers:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No phone number or trunk ST_a1b2c3d4 on your account.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No phone number or trunk ST_a1b2c3d4 on your account."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "idempotency_in_progress",
+                     *         "message": "A request with this Idempotency-Key is still being processed. Retry shortly.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "A request with this Idempotency-Key is still being processed. Retry shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`.
+             *     - `idempotency_key_reused`: This `Idempotency-Key` was used before with a different request body.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: The phone system (LiveKit) could not be reached just now. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Could not reach the phone system just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not reach the phone system just now. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rotate_inbound_config_secret_v1_phone_numbers__number_id__inbound_config_rotate_secret_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
+                "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The number's `id` from `GET /v1/phone-numbers` (a trunk id, `ST_…`), or the number itself in E.164 (send `+` as `%2B`).
+                 * @example ST_9c2d4e6f8a1b
+                 */
+                number_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "ST_9c2d4e6f8a1b",
+                     *       "object": "phone_number",
+                     *       "numbers": [
+                     *         "+14155550100"
+                     *       ],
+                     *       "name": "1187_Main line",
+                     *       "agent_id": 42,
+                     *       "dispatch_rule_id": "SDR_4f7a2c9e1b3d",
+                     *       "sip_uri": "sip:example.sip.livekit.cloud",
+                     *       "provider": "byo",
+                     *       "status": "active",
+                     *       "last_inbound_at": "2026-12-02T13:41:09.220114Z",
+                     *       "inbound_config_url": "https://api.example.com/nexavoxa/inbound",
+                     *       "inbound_config_last_error": null,
+                     *       "inbound_config_last_error_at": null,
+                     *       "inbound_config_secret": "whsec_EXAMPLE_rotated_secret_not_real_000000"
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the phone_numbers:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the phone_numbers:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No phone number or trunk ST_a1b2c3d4 on your account.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No phone number or trunk ST_a1b2c3d4 on your account."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `conflict`: The number has no inbound config webhook.
+             *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "conflict",
+                     *         "message": "This number has no inbound config webhook. Set inbound_config_url with PATCH /v1/phone-numbers/{number_id} first.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This number has no inbound config webhook. Set inbound_config_url with PATCH /v1/phone-numbers/{number_id} first."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`.
+             *     - `idempotency_key_reused`: This `Idempotency-Key` was used before with a different request body.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: The phone system (LiveKit) could not be reached just now. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Could not reach the phone system just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not reach the phone system just now. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    test_inbound_config_v1_phone_numbers__number_id__inbound_config_test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes this request safe to retry. Send a unique value (a UUID is ideal) and a retry with the same key and the same body returns the first response, with `Idempotent-Replayed: true`, instead of running again. Kept for 24 hours per API key. The same key with a different body is a 422 `idempotency_key_reused`; a retry while the first is still running is a 409 `idempotency_in_progress`. If the first failed after it may have taken effect (a 500 or 502, or no answer at all), a retry runs nothing and is a 409 `idempotency_result_unknown`: check whether it happened, then use a new key. A 401, 402, 403 or 429, or a 503 sent before anything was done, is not kept: retry with the same key. */
+                "Idempotency-Key"?: string;
+                /** @description The API version to serve this request with, such as `2026-09-01`. Leave it out and your API key's version applies: the version that was current when the key was made (rotating keeps it). A value that is not a version is a 400 `invalid_version`; a version that was removed is a 400 `unsupported_version`. Versions and their changes: https://nexavoxa.com/help/integrations/platforms/versions */
+                "X-NexaVoxa-Version"?: string;
+            };
+            path: {
+                /**
+                 * @description The number's `id` from `GET /v1/phone-numbers` (a trunk id, `ST_…`), or the number itself in E.164 (send `+` as `%2B`).
+                 * @example ST_9c2d4e6f8a1b
+                 */
+                number_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "from": "+14155550123"
+                 *     }
+                 */
+                "application/json": components["schemas"]["InboundConfigTest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "object": "inbound_config_test",
+                     *       "ok": true,
+                     *       "error": null,
+                     *       "agent_id": 57,
+                     *       "contact_name": "Ana Ruiz",
+                     *       "variables": {
+                     *         "plan": "gold"
+                     *       },
+                     *       "overrides": null,
+                     *       "response_status": 200,
+                     *       "duration_ms": 184,
+                     *       "request": {
+                     *         "id": "icr_5d2e8f1a9c3b7e604d1f2a3b",
+                     *         "object": "event",
+                     *         "event": "inbound_config.requested",
+                     *         "api_version": "2026-09-01",
+                     *         "created_at": "2026-12-02T13:41:08.114209+00:00",
+                     *         "data": {
+                     *           "phone_number_id": "ST_9c2d4e6f8a1b",
+                     *           "to": "+14155550100",
+                     *           "from": "+14155550123",
+                     *           "agent_id": 42,
+                     *           "room_name": null,
+                     *           "test": true
+                     *         }
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description - `invalid_version`: The `X-NexaVoxa-Version` header is not an API version: not a date such as `2026-09-01`, or a date no version has. `message` lists the supported versions.
+             *     - `unsupported_version`: The `X-NexaVoxa-Version` header names a version that was removed. A version is removed one month after the next one ships.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "invalid_version",
+                     *         "message": "2025-01-01 is not an API version. Supported versions: 2026-09-01.",
+                     *         "status": 400,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "2025-01-01 is not an API version. Supported versions: 2026-09-01."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unauthorized`: No API key was sent, or it is wrong, revoked or expired. */
+            401: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unauthorized",
+                     *         "message": "Could not validate credentials",
+                     *         "status": 401,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not validate credentials"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `insufficient_scope`: The API key does not hold the scope this operation needs.
+             *     - `forbidden`: The account is deactivated.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "insufficient_scope",
+                     *         "message": "This API key does not have the phone_numbers:write scope.",
+                     *         "status": 403,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This API key does not have the phone_numbers:write scope."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `not_found`: Nothing with that id is yours: it does not exist, it was deleted, or it is another account's (reported the same way). Also a call with no recording. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "No phone number or trunk ST_a1b2c3d4 on your account.",
+                     *         "status": 404,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "No phone number or trunk ST_a1b2c3d4 on your account."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `conflict`: The number has no inbound config webhook, or is not routed to an agent.
+             *     - `idempotency_in_progress`: A request with the same `Idempotency-Key` is still being processed.
+             *     - `idempotency_result_unknown`: The first request with this `Idempotency-Key` started but did not finish normally: it failed on our side or never got an answer. It may have taken effect, so it was not run again.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "conflict",
+                     *         "message": "This number has no inbound config webhook. Set inbound_config_url with PATCH /v1/phone-numbers/{number_id} first.",
+                     *         "status": 409,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "This number has no inbound config webhook. Set inbound_config_url with PATCH /v1/phone-numbers/{number_id} first."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description - `validation_error`: A field is missing, has the wrong type or is out of range. `errors` lists each one as `{field, message}`.
+             *     - `idempotency_key_reused`: This `Idempotency-Key` was used before with a different request body.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "validation_error",
+                     *         "message": "Field required",
+                     *         "status": 422,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e",
+                     *         "errors": [
+                     *           {
+                     *             "field": "to",
+                     *             "message": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "detail": "Field required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `rate_limited`: More requests this minute than the key's limit (see the `X-RateLimit-*` headers). */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Rate limit of 120 requests per minute exceeded. Retry in 14s.",
+                     *         "status": 429,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Rate limit of 120 requests per minute exceeded. Retry in 14s."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description - `unavailable`: The phone system (LiveKit) could not be reached just now. */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["Retry-After"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-NexaVoxa-Version": components["headers"]["X-NexaVoxa-Version"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "unavailable",
+                     *         "message": "Could not reach the phone system just now. Try again shortly.",
+                     *         "status": 503,
+                     *         "request_id": "req_6f1c2a9b4d8e7f0a1b2c3d4e"
+                     *       },
+                     *       "detail": "Could not reach the phone system just now. Try again shortly."
                      *     }
                      */
                     "application/json": components["schemas"]["ErrorResponse"];
