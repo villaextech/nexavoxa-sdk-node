@@ -1,17 +1,20 @@
 # NexaVoxa Node.js SDK
 
 The official TypeScript and JavaScript library for the [NexaVoxa](https://nexavoxa.com) API:
-voice agents that make and answer phone calls, browser calls, call campaigns, phone numbers,
-knowledge bases, webhooks and billing. It covers every operation of the public REST API, with no
-dependencies and ESM and CommonJS builds. It uses `fetch` and Web Crypto, so it runs in Node.js
-18 or later, Bun, Deno and edge runtimes such as Cloudflare Workers.
+voice agents that make and answer phone calls, browser calls, live call control, call campaigns,
+phone numbers and SIP trunks, text messages, contacts and conversations, knowledge bases,
+webhooks and billing. It covers every operation of the public REST API, with no dependencies and
+ESM and CommonJS builds. It uses `fetch` and Web Crypto, so it runs in Node.js 18 or later, Bun,
+Deno and edge runtimes such as Cloudflare Workers.
 
 - typed requests and responses;
 - lists that page themselves (`for await`);
+- a live call's events as an async iterator, which reconnects by itself;
 - automatic retries with backoff, honouring `Retry-After`;
 - an `Idempotency-Key` on every write, reused on each retry. A write is retried only when the
   API refused it or never received it, or when a timed-out request can be replayed safely by its
-  key; a server error on a write is raised, not retried. Bodies over 1 MiB (very large campaigns
+  key; a server error on a write is raised, not retried (except a live call command's 504
+  `agent_timeout`, which the agent does only once). Bodies over 1 MiB (very large campaigns
   or uploads) are not covered by the key: see [Limits](#limits);
 - typed errors carrying the HTTP status, error code and request id;
 - webhook signature verification;
@@ -151,6 +154,48 @@ const browserClient = new NexaVoxa({ apiKey: null });
 const web = await browserClient.calls.createBrowser({ public_key: "pk_..." });
 ```
 
+#### Live calls
+
+Follow a call while it runs, and control it. These work on every call your agents are on:
+calls you place, inbound calls, browser calls and campaign calls
+(`calls.list({ status: "in_progress" })` lists the ones running now).
+
+```ts
+// Everything since the call began, then each event as it happens; the loop ends after
+// `call.ended`. A dropped connection is picked up again after the last event, by itself.
+for await (const event of client.calls.events(call.id)) {
+  if (event.event === "transcript" && event.data.final) {
+    console.log(`${event.data.role}: ${event.data.text}`);
+  }
+  if (event.event === "call.ended") console.log("ended:", event.data.status);
+}
+
+await client.calls.say(call.id, { text: "One moment while I check that.", interrupt: true });
+await client.calls.transfer(call.id, {
+  to: "+14155550199",
+  message: "I'll put you through to billing now.",
+});
+await client.calls.mute(call.id); // the agent; { target: "caller" } for the caller
+await client.calls.unmute(call.id);
+await client.calls.say(call.id, { text: "Thanks for calling. Goodbye!", end_after: true });
+await client.calls.end(call.id); // hang up at once
+```
+
+Each command returns a `CallAction` (`status` is `done`, or `started` for what takes a while).
+A call that is over, or that nobody has answered yet, is a `ConflictError` with `code`
+`call_not_live`; the other refusals have
+their own codes (`agent_muted`, `agent_busy`, `transfer_in_progress`, `cannot_transfer`). A 504
+`agent_timeout` (the agent did not answer within five seconds) is retried for you with the same
+Idempotency-Key: the agent does each command once.
+
+`await client.calls.events(id)` gives the `EventStream` once the API has answered, so a call that
+is over (`call_not_live`) or not yours (`NotFoundError`) is thrown there. `stream.lastEventId` is
+where it got to: pass it back as `calls.events(id, { lastEventId })` to carry on in a new stream.
+`stream.close()`, `break` or the request's `signal` closes it. When the connection drops, or
+sends nothing for 30 seconds (the API sends a keep-alive every 15), the stream reconnects with
+`Last-Event-ID`; it gives up with `APIConnectionError` after `maxRetries` reconnects in a row
+that bring no new event. A sandbox key can follow and control only its own simulated calls.
+
 ### Campaigns
 
 ```ts
@@ -198,10 +243,115 @@ const bought = await client.phoneNumbers.purchase({
 });
 
 await client.phoneNumbers.assign(registered.id, { agent_id: 43 });
+const one = await client.phoneNumbers.get("+14155550102"); // the id, or the number itself
+await client.phoneNumbers.update(registered.id, { name: "Front desk line" });
+await client.phoneNumbers.unassign(registered.id); // calls to it are no longer answered
 
 // Text replies to your numbers:
 const status = await client.phoneNumbers.replyStatus({ numbers: ["+14155550102"] });
 await client.phoneNumbers.enableReplies(registered.id);
+
+// Let your server pick the agent for each inbound call (the inbound config webhook):
+const configured = await client.phoneNumbers.update(registered.id, {
+  inbound_config_url: "https://api.example.com/nexavoxa/inbound",
+});
+// configured.inbound_config_secret is shown only this first time: store it.
+const test = await client.phoneNumbers.testInboundConfig(registered.id, { from: "+14155550123" });
+console.log(test.ok, test.agent_id, test.error);
+await client.phoneNumbers.rotateInboundConfigSecret(registered.id); // a new secret, shown once
+await client.phoneNumbers.update(registered.id, { inbound_config_url: null }); // off
+
+// Remove it from NexaVoxa. This does not cancel the number with your carrier: one on your
+// Twilio account stays yours, and billed, until you release it there.
+await client.phoneNumbers.delete(registered.id);
+```
+
+### SIP trunks
+
+The outbound trunks your agents call out on: what `from_trunk_id` names in `calls.create` and
+`campaigns.create`.
+
+```ts
+const trunk = await client.sipTrunks.create({
+  name: "Main line",
+  address: "example.pstn.twilio.com", // your provider's SIP host, no "sip:"
+  phone_number: "+14155550100", // the number calls are placed from
+  auth_username: "nexavoxa",
+  auth_password: process.env.SIP_PASSWORD!, // never returned
+});
+const trunks = await client.sipTrunks.list();
+const same = await client.sipTrunks.get(trunk.id);
+await client.calls.create({ agent_id: 42, to: "+14155550123", from_trunk_id: trunk.id });
+await client.sipTrunks.delete(trunk.id); // refused while a running campaign calls from it
+```
+
+### Messages
+
+Texts from the Twilio number you connected (Twilio charges you for each one):
+
+```ts
+import { ConflictError } from "nexavoxa";
+
+try {
+  const message = await client.messages.send({
+    to: "+14155550123",
+    body: "Hi Maria, your cleaning is on Tuesday at 3pm. Reply C to confirm.",
+  });
+  console.log(message.id, message.status); // "queued", then "sent", "delivered" or "failed"
+  const later = await client.messages.get(message.id);
+} catch (error) {
+  if (!(error instanceof ConflictError && error.code === "recipient_opted_out")) throw error;
+  // They replied STOP: nothing was sent, and only they can undo it (by texting START).
+}
+
+const { opted_out } = await client.messages.optOutStatus({ number: "+14155550123" });
+
+for await (const m of client.messages.list({ number: "+14155550123", direction: "inbound" })) {
+  console.log(m.created_at, m.body);
+}
+```
+
+Every send carries an Idempotency-Key, so a retry can't text the person twice. A text Twilio
+refuses still comes back, with `status: "failed"` and the reason in `error`. A sandbox key gets a
+simulated message: nothing is sent or stored.
+
+### Contacts
+
+```ts
+const contact = await client.contacts.create({
+  phone: "+14155550123",
+  name: "Maria Lopez",
+  tags: ["cleaning"],
+});
+contact.created; // false when you already had them: the existing contact, unchanged
+
+await client.contacts.update(contact.id, { status: "customer", notes: null }); // null clears
+const full = await client.contacts.get(contact.id); // with its notes
+for await (const c of client.contacts.list({ search: "maria", status: "customer" })) {
+  console.log(c.id, c.display_name);
+}
+await client.contacts.delete(contact.id); // with its messages and notes, for good
+```
+
+`update` sends only the fields you set (a field left out or `undefined` is not sent).
+
+### Conversations
+
+Everything between you and one contact: texts, website chat, Facebook, Instagram, calls and notes.
+A conversation's `id` is the contact's id.
+
+```ts
+for await (const convo of client.conversations.list()) {
+  console.log(convo.contact.display_name, convo.unread_count, convo.last_item?.preview);
+}
+
+const convo = await client.conversations.get(318); // the contact, reply_channels, one page of items
+for await (const item of client.conversations.items(318)) {
+  if (item.type === "message") console.log(item.message!.direction, item.message!.body);
+}
+
+await client.conversations.reply(318, { body: "See you on Tuesday.", channel: "sms" });
+await client.conversations.markRead(318, { up_to: convo.read_up_to ?? null }); // what came since stays unread
 ```
 
 ### Knowledge bases
@@ -275,6 +425,7 @@ console.log(link.url);
 ## Paging
 
 Lists that page (`agents.list`, `calls.list`, `campaigns.list`, `campaigns.results`,
+`messages.list`, `contacts.list`, `conversations.list`, `conversations.items`,
 `knowledgeBases.list`, `knowledgeBases.documents.list`, `webhooks.deliveries.list`) return a
 `PagePromise`:
 
@@ -297,10 +448,13 @@ for await (const call of client.calls.list({ limit: 100 })) {
 for await (const p of page.iterPages()) console.log(p.data.length);
 ```
 
-The cursor is sent as `starting_after` for you. The other lists (`agents.templates`,
-`agents.webKeys.list`, `phoneNumbers.list`, `phoneNumbers.searchAvailable`,
-`webhooks.endpoints.list`, `webhooks.listEvents`) come back whole, with the same `Page` shape and
-the full response in `page.body` (for example `page.body.events`).
+The cursor is sent as `starting_after` for you: the last item's `id` (the last row's `to` for
+campaign results), or for conversations and a conversation's items the list's own
+`next_starting_after`, an opaque place in the list sent back exactly as it came. A page of
+`conversations.items(id)` has the conversation it came in as `page.body`. The other lists
+(`agents.templates`, `agents.webKeys.list`, `phoneNumbers.list`, `phoneNumbers.searchAvailable`,
+`sipTrunks.list`, `webhooks.endpoints.list`, `webhooks.listEvents`) come back whole, with the same
+`Page` shape and the full response in `page.body` (for example `page.body.events`).
 
 ## Errors
 
@@ -372,14 +526,38 @@ them or never received them, or when a request that timed out can be safely repl
 
 - a 429 or 503 (the API sends these before acting), or a 409 `idempotency_in_progress` (the
   first attempt is still running);
+- a 504 `agent_timeout` from a live call command (`calls.say`, `calls.transfer` and the rest),
+  with the same key: the agent does each command once;
 - a connection that could not be opened, so nothing was sent;
 - a timeout or a dropped connection, only when the body is at most 1 MiB: the API then answers the
   retry from the first attempt instead of running it again.
 
-A 500, 502 or 504 on a write is raised, not retried: the API does not keep a failed answer against
-the key, so a retry would run the write again. Check (for example with `calls.list`) before you
-retry one yourself. `calls.createBrowser` has no Idempotency-Key, so it is retried only after a
-429 or a connection that could not be opened.
+A 500 or 502 on a write is raised, not retried: the write may have taken effect before it failed.
+The API then answers that key with a 409 `idempotency_result_unknown` for 24 hours (that is also
+what a retry after a timeout can get back), and nothing runs. The client never retries that 409;
+it throws a `ConflictError` with `error.code === "idempotency_result_unknown"`.
+
+**After a 500, a 502 or a 409 `idempotency_result_unknown`, check whether the action happened**
+(`calls.list({ to })` for a call, `messages.list()` for a text, `phoneNumbers.list()` for a
+number). **If it did not, send it again with a new key**: the old one keeps answering 409.
+
+```ts
+import { ConflictError, InternalServerError } from "nexavoxa";
+
+const text = { to: "+14155550100", body: "See you at 3pm." };
+try {
+  await client.messages.send(text, { idempotencyKey: "reminder-981-text" });
+} catch (error) {
+  const unknown =
+    (error instanceof InternalServerError && (error.status === 500 || error.status === 502)) ||
+    (error instanceof ConflictError && error.code === "idempotency_result_unknown");
+  if (!unknown) throw error;
+  // Look for the text with client.messages.list(); if it is not there, send it with a new key.
+}
+```
+
+`calls.createBrowser` has no Idempotency-Key, so it is retried only after a 429 or a connection
+that could not be opened.
 
 When the API sends `Retry-After` (as it does on a 429), the client waits that long. A wait over 60
 seconds is not waited: the error is raised at once, with `error.retryAfter` in seconds, for you to
@@ -408,9 +586,11 @@ response.headers.get("idempotent-replayed"); // "true" when this is the stored a
 The API keeps the first answer for 24 hours (per API key) and returns it to any request with the
 same key and the same body. The same key with a different body is refused with a 422
 `idempotency_key_reused`. Uploads sent with your own key are built byte for byte the same each
-time, so they replay too. What the API does not keep: an answer of 5xx, 429, 401, 402 or 403 (the
-same key then runs the request again), and anything for a body over 1 MiB (see
-[Limits](#limits)).
+time, so they replay too. A 500 or 502, or a first attempt that never answered, leaves the key
+answering 409 `idempotency_result_unknown` (see [Retries](#retries)): check, then use a new key.
+What the API does not keep: an answer of 429, 401, 402, 403, or a 503 sent before anything was
+done (the same key then runs the request again), and anything for a body over 1 MiB (see
+[Limits](#limits)). The same key sent with a different `apiVersion` is refused with a 422 too.
 
 ## Limits
 
@@ -535,6 +715,7 @@ const client = new NexaVoxa({
   maxRetries: 2,
   defaultHeaders: { "X-My-App": "reminders/1.4" }, // sent on every request
   fetch: myFetch, // a fetch of your own (a proxy, a test double)
+  apiVersion: "2026-09-01", // sent as X-NexaVoxa-Version; default: none (your key's version)
 });
 
 client.isSandbox; // true for a sandbox key (nxa_test_...); live keys start with plain nxa_
@@ -542,6 +723,10 @@ client.isSandbox; // true for a sandbox key (nxa_test_...); live keys start with
 
 The client keeps the key out of logs: `console.log(client)` and `JSON.stringify(client)` show it
 masked (`nxa_test_****`). `client.apiKey` still returns it, if you need it.
+
+`apiVersion` pins the [API version](https://nexavoxa.com/help/integrations/platforms/versions)
+(a `YYYY-MM-DD` date) for every request. Left out, the API uses the version set on your API key.
+A version stops working a month after the next one ships, so pin one only if you will move it on.
 
 ### Per-request options
 
@@ -552,6 +737,7 @@ await client.calls.create(body, {
   idempotencyKey: "reminder-job-981", // POST and PATCH only
   timeout: 10_000,
   maxRetries: 0,
+  apiVersion: "2026-09-01", // this request only
   headers: { "X-Trace-Id": "abc" }, // null removes a header
   signal: controller.signal,
 });
@@ -601,6 +787,12 @@ Every public operation of the API and the method that calls it.
 | `PATCH /v1/calls/{call_id}/outcome` | `client.calls.setOutcome(callId, body)` |
 | `POST /v1/calls/web` | `client.calls.createWeb(body)` |
 | `POST /v1/calls/web/browser` | `client.calls.createBrowser(body)` (publishable key, no API key) |
+| `GET /v1/calls/{call_id}/events` | `client.calls.events(callId, { lastEventId? })` (event stream) |
+| `POST /v1/calls/{call_id}/end` | `client.calls.end(callId)` |
+| `POST /v1/calls/{call_id}/say` | `client.calls.say(callId, body)` |
+| `POST /v1/calls/{call_id}/transfer` | `client.calls.transfer(callId, body)` |
+| `POST /v1/calls/{call_id}/mute` | `client.calls.mute(callId, body?)` |
+| `POST /v1/calls/{call_id}/unmute` | `client.calls.unmute(callId, body?)` |
 | `POST /v1/campaigns` | `client.campaigns.create(body)` |
 | `GET /v1/campaigns` | `client.campaigns.list(query?)` (pages) |
 | `GET /v1/campaigns/{campaign_id}` | `client.campaigns.get(campaignId)` |
@@ -617,6 +809,29 @@ Every public operation of the API and the method that calls it.
 | `POST /v1/phone-numbers/{number_id}/assign` | `client.phoneNumbers.assign(numberId, body)` |
 | `GET /v1/phone-numbers/replies` | `client.phoneNumbers.replyStatus({ numbers })` |
 | `POST /v1/phone-numbers/{number_id}/enable-replies` | `client.phoneNumbers.enableReplies(numberId)` |
+| `GET /v1/phone-numbers/{number_id}` | `client.phoneNumbers.get(numberId)` |
+| `PATCH /v1/phone-numbers/{number_id}` | `client.phoneNumbers.update(numberId, body)` |
+| `DELETE /v1/phone-numbers/{number_id}` | `client.phoneNumbers.delete(numberId)` |
+| `POST /v1/phone-numbers/{number_id}/unassign` | `client.phoneNumbers.unassign(numberId)` |
+| `POST /v1/phone-numbers/{number_id}/inbound-config/rotate-secret` | `client.phoneNumbers.rotateInboundConfigSecret(numberId)` |
+| `POST /v1/phone-numbers/{number_id}/inbound-config/test` | `client.phoneNumbers.testInboundConfig(numberId, body?)` |
+| `GET /v1/sip-trunks` | `client.sipTrunks.list()` |
+| `POST /v1/sip-trunks` | `client.sipTrunks.create(body)` |
+| `GET /v1/sip-trunks/{trunk_id}` | `client.sipTrunks.get(trunkId)` |
+| `DELETE /v1/sip-trunks/{trunk_id}` | `client.sipTrunks.delete(trunkId)` |
+| `POST /v1/messages` | `client.messages.send(body)` |
+| `GET /v1/messages` | `client.messages.list(query?)` (pages) |
+| `GET /v1/messages/{message_id}` | `client.messages.get(messageId)` |
+| `GET /v1/messages/opt-out-status` | `client.messages.optOutStatus({ number })` |
+| `POST /v1/contacts` | `client.contacts.create(body)` |
+| `GET /v1/contacts` | `client.contacts.list(query?)` (pages) |
+| `GET /v1/contacts/{contact_id}` | `client.contacts.get(contactId)` |
+| `PATCH /v1/contacts/{contact_id}` | `client.contacts.update(contactId, body)` |
+| `DELETE /v1/contacts/{contact_id}` | `client.contacts.delete(contactId)` |
+| `GET /v1/conversations` | `client.conversations.list(query?)` (pages) |
+| `GET /v1/conversations/{conversation_id}` | `client.conversations.get(conversationId, query?)`, or `client.conversations.items(conversationId, query?)` (pages) |
+| `POST /v1/conversations/{conversation_id}/read` | `client.conversations.markRead(conversationId, body?)` |
+| `POST /v1/conversations/{conversation_id}/reply` | `client.conversations.reply(conversationId, body)` |
 | `POST /v1/knowledge-bases` | `client.knowledgeBases.create(body)` |
 | `GET /v1/knowledge-bases` | `client.knowledgeBases.list(query?)` (pages) |
 | `GET /v1/knowledge-bases/{kb_id}` | `client.knowledgeBases.get(kbId)` |
@@ -655,9 +870,9 @@ API documents and allow more, so a field the API adds later is still there at ru
 
 ## Versioning
 
-This is version 0.1.0, the first release. It follows [semantic versioning](https://semver.org):
-while the version is 0.x, a minor release (0.2.0) may change the SDK's interface, and patch
-releases (0.1.1) only fix things. Changes are listed in [CHANGELOG.md](./CHANGELOG.md).
+This is version 0.2.0. It follows [semantic versioning](https://semver.org): while the version is
+0.x, a minor release (0.3.0) may change the SDK's interface, and patch releases (0.2.1) only fix
+things. Changes are listed in [CHANGELOG.md](./CHANGELOG.md).
 
 ## License
 
