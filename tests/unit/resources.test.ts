@@ -25,10 +25,33 @@ interface Case {
   body?: unknown;
   /** What the mocked API answers with. Default: 200 with `{ ok: true }`. */
   status?: number;
+  /** A whole answer of the case's own (an event stream), instead of `status` and a JSON body. */
+  respond?: () => Response;
+  /** The `Accept` header sent. Default `application/json`. */
+  accept?: string;
   check?: (request: Recorded, result: unknown) => void;
 }
 
 const AGENT = { id: 42, object: "agent", name: "Front desk" };
+
+/** A call's event stream that ends with `call.ended`, as `GET /v1/calls/{call_id}/events` sends it. */
+function callEventStream(): Response {
+  const event = (id: string, name: string, data: object) =>
+    `id: ${id}\nevent: ${name}\ndata: ${JSON.stringify({
+      id,
+      object: "event",
+      event: name,
+      call_id: "call_8f3a1c2e",
+      created_at: "2026-12-02T15:00:12.480000+00:00",
+      data,
+    })}\n\n`;
+  return new Response(
+    event("1764687603000-2", "transcript", { role: "assistant", text: "Hi.", final: true }) +
+      ": keep-alive\n\n" +
+      event("1764687603000-3", "call.ended", { status: "completed", disconnect_reason: "user" }),
+    { status: 200, headers: { "content-type": "text/event-stream", "x-request-id": "req_stream" } },
+  );
+}
 
 const CASES: Case[] = [
   // Agents
@@ -161,6 +184,59 @@ const CASES: Case[] = [
       expect(request.headers.get("content-type")).toBe("text/plain;charset=UTF-8");
     },
   },
+  {
+    op: "calls.events",
+    call: async (c) => {
+      const seen: string[] = [];
+      for await (const e of c.calls.events("call_8f3a1c2e", { lastEventId: "1764687603000-1" })) {
+        seen.push(`${e.event}:${e.id}`);
+      }
+      return seen;
+    },
+    path: "/v1/calls/call_8f3a1c2e/events",
+    accept: "text/event-stream",
+    respond: callEventStream,
+    check: (request, result) => {
+      expect(request.headers.get("last-event-id")).toBe("1764687603000-1");
+      expect(result).toEqual(["transcript:1764687603000-2", "call.ended:1764687603000-3"]);
+    },
+  },
+  {
+    op: "calls.end",
+    call: (c) => c.calls.end("call_8f3a1c2e"),
+    path: "/v1/calls/call_8f3a1c2e/end",
+  },
+  {
+    op: "calls.say",
+    call: (c) =>
+      c.calls.say("call_8f3a1c2e", {
+        text: "We can also see you on Wednesday at 10am.",
+        interrupt: true,
+      }),
+    path: "/v1/calls/call_8f3a1c2e/say",
+    body: { text: "We can also see you on Wednesday at 10am.", interrupt: true },
+  },
+  {
+    op: "calls.transfer",
+    call: (c) =>
+      c.calls.transfer("call_8f3a1c2e", {
+        to: "+14155550199",
+        message: "I'll put you through to billing now.",
+      }),
+    path: "/v1/calls/call_8f3a1c2e/transfer",
+    body: { to: "+14155550199", message: "I'll put you through to billing now." },
+  },
+  {
+    op: "calls.mute",
+    call: (c) => c.calls.mute("call_8f3a1c2e", { target: "caller" }),
+    path: "/v1/calls/call_8f3a1c2e/mute",
+    body: { target: "caller" },
+  },
+  {
+    op: "calls.unmute",
+    call: (c) => c.calls.unmute("call_8f3a1c2e"),
+    path: "/v1/calls/call_8f3a1c2e/unmute",
+  },
 
   // Campaigns
   {
@@ -241,6 +317,167 @@ const CASES: Case[] = [
     op: "phoneNumbers.enableReplies",
     call: (c) => c.phoneNumbers.enableReplies("ST_9c2d4e6f8a1b"),
     path: "/v1/phone-numbers/ST_9c2d4e6f8a1b/enable-replies",
+  },
+  {
+    op: "phoneNumbers.get",
+    call: (c) => c.phoneNumbers.get("+14155550100"),
+    path: "/v1/phone-numbers/%2B14155550100",
+  },
+  {
+    op: "phoneNumbers.update",
+    call: (c) =>
+      c.phoneNumbers.update("ST_9c2d4e6f8a1b", {
+        name: "Main line",
+        inbound_config_url: "https://api.example.com/nexavoxa/inbound",
+      }),
+    path: "/v1/phone-numbers/ST_9c2d4e6f8a1b",
+    body: { name: "Main line", inbound_config_url: "https://api.example.com/nexavoxa/inbound" },
+  },
+  {
+    op: "phoneNumbers.delete",
+    call: (c) => c.phoneNumbers.delete("ST_9c2d4e6f8a1b"),
+    path: "/v1/phone-numbers/ST_9c2d4e6f8a1b",
+    status: 204,
+  },
+  {
+    op: "phoneNumbers.unassign",
+    call: (c) => c.phoneNumbers.unassign("+14155550100"),
+    path: "/v1/phone-numbers/%2B14155550100/unassign",
+  },
+  {
+    op: "phoneNumbers.rotateInboundConfigSecret",
+    call: (c) => c.phoneNumbers.rotateInboundConfigSecret("ST_9c2d4e6f8a1b"),
+    path: "/v1/phone-numbers/ST_9c2d4e6f8a1b/inbound-config/rotate-secret",
+  },
+  {
+    op: "phoneNumbers.testInboundConfig",
+    call: (c) => c.phoneNumbers.testInboundConfig("ST_9c2d4e6f8a1b", { from: "+14155550123" }),
+    path: "/v1/phone-numbers/ST_9c2d4e6f8a1b/inbound-config/test",
+    body: { from: "+14155550123" },
+  },
+
+  // SIP trunks
+  { op: "sipTrunks.list", call: (c) => c.sipTrunks.list(), path: "/v1/sip-trunks" },
+  {
+    op: "sipTrunks.create",
+    call: (c) =>
+      c.sipTrunks.create({
+        name: "Main line",
+        address: "example.pstn.twilio.com",
+        phone_number: "+14155550100",
+        auth_username: "nexavoxa",
+        auth_password: "EXAMPLE_not_a_real_password",
+      }),
+    path: "/v1/sip-trunks",
+    body: {
+      name: "Main line",
+      address: "example.pstn.twilio.com",
+      phone_number: "+14155550100",
+      auth_username: "nexavoxa",
+      auth_password: "EXAMPLE_not_a_real_password",
+    },
+    status: 201,
+  },
+  {
+    op: "sipTrunks.get",
+    call: (c) => c.sipTrunks.get("ST_a1b2c3d4e5f6"),
+    path: "/v1/sip-trunks/ST_a1b2c3d4e5f6",
+  },
+  {
+    op: "sipTrunks.delete",
+    call: (c) => c.sipTrunks.delete("ST_a1b2c3d4e5f6"),
+    path: "/v1/sip-trunks/ST_a1b2c3d4e5f6",
+    status: 204,
+  },
+
+  // Messages
+  {
+    op: "messages.send",
+    call: (c) => c.messages.send({ to: "+14155550123", body: "Your cleaning is on Tuesday." }),
+    path: "/v1/messages",
+    body: { to: "+14155550123", body: "Your cleaning is on Tuesday." },
+    status: 201,
+  },
+  {
+    op: "messages.list",
+    call: (c) =>
+      c.messages.list({
+        limit: 2,
+        starting_after: 8124,
+        number: "+14155550123",
+        direction: "inbound",
+        status: "received",
+        created_after: new Date("2026-12-01T09:00:00Z"),
+        created_before: "2026-12-03T00:00:00Z",
+      }),
+    path: "/v1/messages",
+    search:
+      "limit=2&starting_after=8124&number=%2B14155550123&direction=inbound&status=received" +
+      "&created_after=2026-12-01T09%3A00%3A00.000Z&created_before=2026-12-03T00%3A00%3A00Z",
+  },
+  { op: "messages.get", call: (c) => c.messages.get(8124), path: "/v1/messages/8124" },
+  {
+    op: "messages.optOutStatus",
+    call: (c) => c.messages.optOutStatus({ number: "+14155550123" }),
+    path: "/v1/messages/opt-out-status",
+    search: "number=%2B14155550123",
+  },
+
+  // Contacts
+  {
+    op: "contacts.create",
+    call: (c) =>
+      c.contacts.create({ phone: "+14155550123", name: "Maria Lopez", tags: ["cleaning"] }),
+    path: "/v1/contacts",
+    body: { phone: "+14155550123", name: "Maria Lopez", tags: ["cleaning"] },
+    status: 201,
+  },
+  {
+    op: "contacts.list",
+    call: (c) =>
+      c.contacts.list({ limit: 10, search: "maria", status: "active", include_visitors: true }),
+    path: "/v1/contacts",
+    search: "limit=10&search=maria&status=active&include_visitors=true",
+  },
+  { op: "contacts.get", call: (c) => c.contacts.get(318), path: "/v1/contacts/318" },
+  {
+    op: "contacts.update",
+    call: (c) => c.contacts.update(318, { status: "customer", notes: null }),
+    path: "/v1/contacts/318",
+    body: { status: "customer", notes: null },
+  },
+  {
+    op: "contacts.delete",
+    call: (c) => c.contacts.delete(318),
+    path: "/v1/contacts/318",
+    status: 204,
+  },
+
+  // Conversations
+  {
+    op: "conversations.list",
+    call: (c) => c.conversations.list({ limit: 5, starting_after: "2026-12-02T15:14:20Z~318" }),
+    path: "/v1/conversations",
+    search: "limit=5&starting_after=2026-12-02T15%3A14%3A20Z%7E318",
+  },
+  {
+    op: "conversations.get",
+    call: (c) => c.conversations.get(318, { limit: 2 }),
+    path: "/v1/conversations/318",
+    search: "limit=2",
+  },
+  {
+    op: "conversations.markRead",
+    call: (c) => c.conversations.markRead(318, { up_to: "2026-12-02T15:14:20.118404Z" }),
+    path: "/v1/conversations/318/read",
+    body: { up_to: "2026-12-02T15:14:20.118404Z" },
+  },
+  {
+    op: "conversations.reply",
+    call: (c) => c.conversations.reply(318, { body: "See you on Tuesday.", channel: "sms" }),
+    path: "/v1/conversations/318/reply",
+    body: { body: "See you on Tuesday.", channel: "sms" },
+    status: 201,
   },
 
   // Knowledge bases
@@ -399,7 +636,7 @@ describe("every method", () => {
       // Lists need a `data` array; other answers ignore the extra fields.
       const answer =
         status === 204 ? null : { ...AGENT, echoed: testCase.op, data: [AGENT], has_more: false };
-      const { client, calls } = makeClient(() => jsonResponse(status, answer));
+      const { client, calls } = makeClient(testCase.respond ?? (() => jsonResponse(status, answer)));
       const result = await testCase.call(client);
       const operation = OPERATIONS[testCase.op];
 
@@ -425,7 +662,9 @@ describe("every method", () => {
         expect(request.headers.get("authorization")).toBe(`Bearer ${TEST_KEY}`);
       }
       expect(request.headers.get("user-agent")).toBe(`nexavoxa-node/${VERSION}`);
-      expect(request.headers.get("accept")).toBe("application/json");
+      expect(request.headers.get("accept")).toBe(testCase.accept ?? "application/json");
+      // No API version unless you ask for one: the API key's own applies.
+      expect(request.headers.get("x-nexavoxa-version")).toBeNull();
 
       // An Idempotency-Key exactly where the spec lists one.
       const key = request.headers.get("idempotency-key");
@@ -527,11 +766,132 @@ describe("request options", () => {
     expect(response.headers.get("idempotent-replayed")).toBe("true");
   });
 
+  it("sends X-NexaVoxa-Version when the client or the request names one", async () => {
+    const { client, calls } = makeClient(undefined, { apiVersion: "2026-09-01" });
+    expect(client.apiVersion).toBe("2026-09-01");
+    await client.agents.get(1);
+    await client.calls.say("call_1", { text: "Hi" }, { apiVersion: "2027-01-15" });
+    await client.agents.get(1, { headers: { "X-NexaVoxa-Version": null } });
+    expect(calls.map((c) => c.headers.get("x-nexavoxa-version"))).toEqual([
+      "2026-09-01",
+      "2027-01-15",
+      null,
+    ]);
+  });
+
+  it("refuses an apiVersion that is not a date before sending anything (TypeError)", async () => {
+    expect(() => makeClient(undefined, { apiVersion: "latest" })).toThrow(TypeError);
+    expect(makeClient(undefined, { apiVersion: null }).client.apiVersion).toBeNull();
+    const { client, calls } = makeClient();
+    await expect(client.agents.get(1, { apiVersion: "2026-9-1" })).rejects.toBeInstanceOf(TypeError);
+    expect(calls).toHaveLength(0);
+  });
+
   it("keeps fields the SDK does not know about", async () => {
     const { client } = makeClient(() =>
       jsonResponse(200, { ...AGENT, brand_new_field: { nested: [1, 2] } }),
     );
     const agent = await client.agents.get(42);
     expect(agent.brand_new_field).toEqual({ nested: [1, 2] });
+  });
+});
+
+describe("PATCH sends only the fields you set", () => {
+  it("contacts.update: a field left out or undefined is not sent; null is (it clears)", async () => {
+    const { client, calls } = makeClient(() => jsonResponse(200, { id: 318 }));
+    await client.contacts.update(318, { name: undefined, email: null, tags: [] });
+    expect(calls[0]!.body).toBe('{"email":null,"tags":[]}');
+  });
+
+  it("phoneNumbers.update: inbound_config_url null turns the webhook off; name stays out", async () => {
+    const { client, calls } = makeClient(() => jsonResponse(200, { id: "ST_1" }));
+    await client.phoneNumbers.update("ST_1", { name: undefined, inbound_config_url: null });
+    expect(bodyJSON(calls[0]!)).toEqual({ inbound_config_url: null });
+    expect(calls[0]!.headers.get("idempotency-key")).toMatch(UUID_V4);
+  });
+});
+
+describe("optional bodies", () => {
+  it.each([
+    ["calls.mute", (c: NexaVoxa) => c.calls.mute("call_1"), "/v1/calls/call_1/mute"],
+    ["calls.unmute", (c: NexaVoxa) => c.calls.unmute("call_1"), "/v1/calls/call_1/unmute"],
+    [
+      "phoneNumbers.testInboundConfig",
+      (c: NexaVoxa) => c.phoneNumbers.testInboundConfig("ST_1"),
+      "/v1/phone-numbers/ST_1/inbound-config/test",
+    ],
+    ["conversations.markRead", (c: NexaVoxa) => c.conversations.markRead(318), "/v1/conversations/318/read"],
+  ])("%s without one sends no body (the API's defaults apply)", async (_name, call, path) => {
+    const { client, calls } = makeClient(() => jsonResponse(200, { ok: true }));
+    await call(client);
+    expect(calls[0]!.url.pathname).toBe(path);
+    expect(calls[0]!.body).toBeUndefined();
+    expect(calls[0]!.headers.get("content-type")).toBeNull();
+    expect(calls[0]!.headers.get("idempotency-key")).toMatch(UUID_V4);
+  });
+
+  it("testInboundConfig sends from: null (a caller who hides their number)", async () => {
+    const { client, calls } = makeClient(() => jsonResponse(200, { ok: true }));
+    await client.phoneNumbers.testInboundConfig("ST_1", { from: null });
+    expect(calls[0]!.body).toBe('{"from":null}');
+  });
+});
+
+describe("an id never turns into another operation's path", () => {
+  it("messages.optOutStatus has its own path, and opt-out-status is not a message id", async () => {
+    const { client, calls } = makeClient(() => jsonResponse(200, { object: "opt_out_status" }));
+    await client.messages.optOutStatus({ number: "+14155550123" });
+    expect(calls[0]!.url.pathname).toBe("/v1/messages/opt-out-status");
+    await expect(
+      client.messages.get("opt-out-status" as unknown as number),
+    ).rejects.toBeInstanceOf(TypeError);
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([
+    ["phoneNumbers.get", (c: NexaVoxa) => c.phoneNumbers.get("available")],
+    ["phoneNumbers.get", (c: NexaVoxa) => c.phoneNumbers.get("replies")],
+    ["agents.get", (c: NexaVoxa) => c.agents.get("templates" as unknown as number)],
+    ["agents.get", (c: NexaVoxa) => c.agents.get("options" as unknown as number)],
+  ])("%s refuses an id that names a fixed path (TypeError, nothing sent)", async (_name, call) => {
+    const { client, calls } = makeClient();
+    await expect(call(client)).rejects.toThrow(/another operation/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("the same word is fine where no operation of that method has the path", async () => {
+    const { client, calls } = makeClient(() => jsonResponse(200, { id: "x" }));
+    // GET /v1/calls/web is not an operation (POST /v1/calls/web is), so "web" is a call id here.
+    await client.calls.get("web");
+    await client.phoneNumbers.unassign("available");
+    expect(calls.map((c) => c.url.pathname)).toEqual([
+      "/v1/calls/web",
+      "/v1/phone-numbers/available/unassign",
+    ]);
+  });
+});
+
+describe("conversations.items", () => {
+  it("is the conversations.get request, read as a list of the conversation's items", async () => {
+    const { client, calls } = makeClient(() =>
+      jsonResponse(200, {
+        id: 318,
+        object: "conversation",
+        contact: { id: 318, display_name: "Maria Lopez" },
+        items: {
+          object: "list",
+          data: [{ object: "conversation_item", type: "note", note: { id: 1, body: "Hi" } }],
+          has_more: false,
+          next_starting_after: null,
+        },
+      }),
+    );
+    const page = await client.conversations.items(318, { limit: 50 });
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.url.pathname).toBe("/v1/conversations/318");
+    expect(calls[0]!.url.search).toBe("?limit=50");
+    expect(page.data.map((i) => i.type)).toEqual(["note"]);
+    expect(page.body.contact.display_name).toBe("Maria Lopez");
+    expect(page.hasMore).toBe(false);
   });
 });

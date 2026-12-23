@@ -23,18 +23,34 @@ export interface Operation {
   /** False only for the browser-call route, which takes a publishable key in the body. */
   readonly auth: boolean;
   /**
-   * For a paged list: the field of the last item that is the next page's `starting_after`.
-   * Absent for operations that are not paged.
+   * For a paged list: what the next page's `starting_after` is. `id` or `to`: that field of the
+   * last item. `next_starting_after`: the list's own `next_starting_after`, a place in the list
+   * that is sent back exactly as it came (conversations). Absent for operations that are not
+   * paged.
    */
-  readonly cursor?: "id" | "to";
+  readonly cursor?: Cursor;
+  /**
+   * For a paged list that is one field of the response rather than the whole of it (a
+   * conversation's `items`): that field. Absent when the response is the list.
+   */
+  readonly list?: "items";
 }
+
+/** How a paged list says where the next page starts. */
+export type Cursor = "id" | "to" | "next_starting_after";
 
 const PAGE = ["limit", "starting_after"] as const;
 
 function op(
   method: HttpMethod,
   path: string,
-  extra: { idempotent?: boolean; query?: readonly string[]; auth?: boolean; cursor?: "id" | "to" } = {},
+  extra: {
+    idempotent?: boolean;
+    query?: readonly string[];
+    auth?: boolean;
+    cursor?: Cursor;
+    list?: "items";
+  } = {},
 ): Operation {
   return {
     method,
@@ -43,6 +59,7 @@ function op(
     query: extra.query ?? [],
     auth: extra.auth ?? true,
     ...(extra.cursor ? { cursor: extra.cursor } : {}),
+    ...(extra.list ? { list: extra.list } : {}),
   };
 }
 
@@ -84,6 +101,12 @@ export const OPERATIONS = {
   "calls.setOutcome": op("PATCH", "/v1/calls/{call_id}/outcome", { idempotent: true }),
   "calls.createWeb": op("POST", "/v1/calls/web", { idempotent: true }),
   "calls.createBrowser": op("POST", "/v1/calls/web/browser", { auth: false }),
+  "calls.events": op("GET", "/v1/calls/{call_id}/events"),
+  "calls.end": op("POST", "/v1/calls/{call_id}/end", { idempotent: true }),
+  "calls.say": op("POST", "/v1/calls/{call_id}/say", { idempotent: true }),
+  "calls.transfer": op("POST", "/v1/calls/{call_id}/transfer", { idempotent: true }),
+  "calls.mute": op("POST", "/v1/calls/{call_id}/mute", { idempotent: true }),
+  "calls.unmute": op("POST", "/v1/calls/{call_id}/unmute", { idempotent: true }),
 
   // Campaigns
   "campaigns.create": op("POST", "/v1/campaigns", { idempotent: true }),
@@ -109,6 +132,64 @@ export const OPERATIONS = {
   "phoneNumbers.assign": op("POST", "/v1/phone-numbers/{number_id}/assign", { idempotent: true }),
   "phoneNumbers.replyStatus": op("GET", "/v1/phone-numbers/replies", { query: ["numbers"] }),
   "phoneNumbers.enableReplies": op("POST", "/v1/phone-numbers/{number_id}/enable-replies", {
+    idempotent: true,
+  }),
+  "phoneNumbers.get": op("GET", "/v1/phone-numbers/{number_id}"),
+  "phoneNumbers.update": op("PATCH", "/v1/phone-numbers/{number_id}", { idempotent: true }),
+  "phoneNumbers.delete": op("DELETE", "/v1/phone-numbers/{number_id}"),
+  "phoneNumbers.unassign": op("POST", "/v1/phone-numbers/{number_id}/unassign", {
+    idempotent: true,
+  }),
+  "phoneNumbers.rotateInboundConfigSecret": op(
+    "POST",
+    "/v1/phone-numbers/{number_id}/inbound-config/rotate-secret",
+    { idempotent: true },
+  ),
+  "phoneNumbers.testInboundConfig": op(
+    "POST",
+    "/v1/phone-numbers/{number_id}/inbound-config/test",
+    { idempotent: true },
+  ),
+
+  // SIP trunks (outbound)
+  "sipTrunks.list": op("GET", "/v1/sip-trunks"),
+  "sipTrunks.create": op("POST", "/v1/sip-trunks", { idempotent: true }),
+  "sipTrunks.get": op("GET", "/v1/sip-trunks/{trunk_id}"),
+  "sipTrunks.delete": op("DELETE", "/v1/sip-trunks/{trunk_id}"),
+
+  // Messages (texts)
+  "messages.send": op("POST", "/v1/messages", { idempotent: true }),
+  "messages.list": op("GET", "/v1/messages", {
+    query: [...PAGE, "number", "direction", "status", "created_after", "created_before"],
+    cursor: "id",
+  }),
+  "messages.get": op("GET", "/v1/messages/{message_id}"),
+  "messages.optOutStatus": op("GET", "/v1/messages/opt-out-status", { query: ["number"] }),
+
+  // Contacts
+  "contacts.create": op("POST", "/v1/contacts", { idempotent: true }),
+  "contacts.list": op("GET", "/v1/contacts", {
+    query: [...PAGE, "search", "status", "include_visitors"],
+    cursor: "id",
+  }),
+  "contacts.get": op("GET", "/v1/contacts/{contact_id}"),
+  "contacts.update": op("PATCH", "/v1/contacts/{contact_id}", { idempotent: true }),
+  "contacts.delete": op("DELETE", "/v1/contacts/{contact_id}"),
+
+  // Conversations
+  "conversations.list": op("GET", "/v1/conversations", {
+    query: PAGE,
+    cursor: "next_starting_after",
+  }),
+  "conversations.get": op("GET", "/v1/conversations/{conversation_id}", {
+    query: PAGE,
+    cursor: "next_starting_after",
+    list: "items",
+  }),
+  "conversations.markRead": op("POST", "/v1/conversations/{conversation_id}/read", {
+    idempotent: true,
+  }),
+  "conversations.reply": op("POST", "/v1/conversations/{conversation_id}/reply", {
     idempotent: true,
   }),
 

@@ -121,7 +121,14 @@ export class InsufficientBalanceError extends APIError {}
 export class PermissionDeniedError extends APIError {}
 /** 404: nothing with that id is yours. */
 export class NotFoundError extends APIError {}
-/** 409: the object is not in a state that allows this, or the same Idempotency-Key is running. */
+/**
+ * 409: the object is not in a state that allows this (`conflict`, `call_not_live`,
+ * `recipient_opted_out` and so on: see `code`), or an Idempotency-Key that was used before.
+ * `idempotency_in_progress`: the first request with the key is still running (the client waits
+ * and retries it). `idempotency_result_unknown`: the first request with the key failed or got
+ * no answer, and may have taken effect, so it was not run again. The client never retries that
+ * one: check whether it happened, and if it did not, send it again with a new key.
+ */
 export class ConflictError extends APIError {}
 /** 422: a field is missing, has the wrong type or is out of range; see `errors`. */
 export class UnprocessableEntityError extends APIError {}

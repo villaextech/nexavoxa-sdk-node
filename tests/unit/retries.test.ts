@@ -648,3 +648,116 @@ describe("a 400", () => {
     expect(result.error).toBeInstanceOf(BadRequestError);
   });
 });
+
+describe("409 idempotency_result_unknown (the first request may have taken effect)", () => {
+  const unknown = () =>
+    errorResponse(
+      409,
+      "idempotency_result_unknown",
+      "The first request with this Idempotency-Key did not finish. Check, then use a new key.",
+    );
+
+  it.each([
+    ["calls.create", (c: NexaVoxa): PromiseLike<unknown> => c.calls.create(CALL)],
+    ["messages.send", (c: NexaVoxa) => c.messages.send({ to: "+14155550123", body: "Hi" })],
+    ["contacts.update (PATCH)", (c: NexaVoxa) => c.contacts.update(318, { status: "customer" })],
+    ["calls.say", (c: NexaVoxa) => c.calls.say("call_1", { text: "Hi" })],
+  ])("is raised at once from %s, never retried, as a ConflictError with its code", async (_name, call) => {
+    const { client, calls } = makeClient(unknown);
+    const result = settle(call(client));
+    await vi.runAllTimersAsync();
+    expect(calls).toHaveLength(1);
+    expect(result.error).toBeInstanceOf(ConflictError);
+    expect((result.error as ConflictError).code).toBe("idempotency_result_unknown");
+    expect((result.error as ConflictError).status).toBe(409);
+    expect((result.error as ConflictError).requestId).toBe("req_from_body");
+  });
+
+  it("ends the retries of a timed-out write: the replay that gets it is not retried again", async () => {
+    const { client, calls } = makeClient(sequence(reset(), unknown, () => jsonResponse(202, { id: "c" })));
+    const result = settle(client.calls.create(CALL, { idempotencyKey: "k-1", maxRetries: 5 }));
+    await vi.runAllTimersAsync();
+    expect(calls.map((c) => c.headers.get("idempotency-key"))).toEqual(["k-1", "k-1"]);
+    expect((result.error as ConflictError).code).toBe("idempotency_result_unknown");
+  });
+
+  it("ends the retries after a 409 idempotency_in_progress too", async () => {
+    const { client, calls } = makeClient(
+      sequence(
+        () => errorResponse(409, "idempotency_in_progress", "Still running.", {}, { "retry-after": "1" }),
+        unknown,
+        () => jsonResponse(202, { id: "c" }),
+      ),
+    );
+    const result = settle(client.calls.create(CALL, { maxRetries: 5 }));
+    await vi.runAllTimersAsync();
+    expect(calls).toHaveLength(2);
+    expect((result.error as ConflictError).code).toBe("idempotency_result_unknown");
+  });
+
+  it("ends the retries after a 503 too", async () => {
+    const { client, calls } = makeClient(
+      sequence(() => errorResponse(503, "unavailable", "Later.", {}, { "retry-after": "1" }), unknown),
+    );
+    const result = settle(client.messages.send({ to: "+14155550123", body: "Hi" }));
+    await vi.runAllTimersAsync();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.headers.get("idempotency-key")).toBe(calls[0]!.headers.get("idempotency-key"));
+    expect((result.error as ConflictError).code).toBe("idempotency_result_unknown");
+  });
+
+  it("shouldRetry says no for it on every method, body size and key", () => {
+    const failure = { kind: "status", status: 409, code: "idempotency_result_unknown" } as const;
+    for (const method of ["GET", "DELETE", "POST", "PATCH"]) {
+      for (const keyed of [true, false]) {
+        expect(shouldRetry(method, failure, keyed, 10), `${method} keyed=${keyed}`).toBe(false);
+      }
+    }
+  });
+
+  it("no other 409 is retried either (only idempotency_in_progress)", () => {
+    for (const code of ["conflict", "call_not_live", "recipient_opted_out", "agent_busy", null]) {
+      expect(shouldRetry("POST", { kind: "status", status: 409, code }, true, 10), String(code)).toBe(false);
+    }
+  });
+});
+
+describe("504 agent_timeout from a live call command", () => {
+  it("is retried with the same Idempotency-Key and body: the agent does each command once", async () => {
+    const { client, calls } = makeClient(
+      sequence(
+        () => errorResponse(504, "agent_timeout", "The agent did not answer within five seconds."),
+        () => jsonResponse(200, { id: "cmd_1", object: "call_action", status: "started" }),
+      ),
+    );
+    const result = settle(client.calls.say("call_1", { text: "One moment.", interrupt: true }));
+    await vi.runAllTimersAsync();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.headers.get("idempotency-key")).toBe(calls[0]!.headers.get("idempotency-key"));
+    expect(calls[1]!.body).toEqual(calls[0]!.body);
+    expect(result.value).toMatchObject({ id: "cmd_1" });
+  });
+
+  it("gives up after maxRetries, raising the 504", async () => {
+    const { client, calls } = makeClient(() => errorResponse(504, "agent_timeout"));
+    const result = settle(client.calls.end("call_1"));
+    await vi.runAllTimersAsync();
+    expect(calls).toHaveLength(3);
+    expect(result.error).toBeInstanceOf(InternalServerError);
+    expect((result.error as InternalServerError).code).toBe("agent_timeout");
+  });
+
+  it("another 504 on a write is still raised, not retried", async () => {
+    const { client, calls } = makeClient(() => errorResponse(504, "gateway_timeout"));
+    settle(client.calls.end("call_1"));
+    await vi.runAllTimersAsync();
+    expect(calls).toHaveLength(1);
+  });
+
+  it("is not retried without a key, or for a body over 1 MiB", () => {
+    const failure = { kind: "status", status: 504, code: "agent_timeout" } as const;
+    expect(shouldRetry("POST", failure, true, 10)).toBe(true);
+    expect(shouldRetry("POST", failure, false, 10)).toBe(false);
+    expect(shouldRetry("POST", failure, true, MAX_IDEMPOTENT_BODY_BYTES + 1)).toBe(false);
+  });
+});

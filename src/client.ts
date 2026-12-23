@@ -10,13 +10,18 @@ import {
 } from "./core/errors";
 import { Page, PagePromise } from "./core/pagination";
 import { isBrowser, randomUUID, readEnv, sleep } from "./core/runtime";
+import { EventStream, EventStreamPromise, type StreamConnection } from "./core/streaming";
 import { OPERATIONS, type Operation, type OperationName } from "./operations";
 import { Agents } from "./resources/agents";
 import { Billing } from "./resources/billing";
 import { Calls } from "./resources/calls";
 import { Campaigns } from "./resources/campaigns";
+import { Contacts } from "./resources/contacts";
+import { Conversations } from "./resources/conversations";
 import { KnowledgeBases } from "./resources/knowledge-bases";
+import { Messages } from "./resources/messages";
 import { PhoneNumbers } from "./resources/phone-numbers";
+import { SipTrunks } from "./resources/sip-trunks";
 import { Webhooks } from "./resources/webhooks";
 import { VERSION } from "./version";
 
@@ -61,6 +66,12 @@ export interface ClientOptions {
   timeout?: number | undefined;
   /** How many times a failed request may be retried (see "Retries" in the README). Default 2. */
   maxRetries?: number | undefined;
+  /**
+   * The API version to ask for on every request (`X-NexaVoxa-Version`), such as `2026-09-01`.
+   * Left out, the API serves your API key's own version: the one that was current when the key
+   * was made. See https://nexavoxa.com/help/integrations/platforms/versions.
+   */
+  apiVersion?: string | null | undefined;
   /** Headers sent with every request. */
   defaultHeaders?: HeadersInit | undefined;
   /** A `fetch` to use instead of the global one (tests, proxies, custom agents). */
@@ -84,9 +95,11 @@ export interface RequestOptions {
   timeout?: number | undefined;
   /** Overrides the client's `maxRetries` for this request. */
   maxRetries?: number | undefined;
+  /** Overrides the client's `apiVersion` for this request. */
+  apiVersion?: string | undefined;
   /** Extra headers; `null` removes one. */
   headers?: HeadersInit | undefined;
-  /** Cancels the request (and any wait between retries). */
+  /** Cancels the request (and any wait between retries). For an event stream, stops it. */
   signal?: AbortSignal | undefined;
 }
 
@@ -103,6 +116,15 @@ export interface RequestInput {
   /** For a multipart body built by the caller (it fixes the boundary). */
   contentType?: string | undefined;
   options?: RequestOptions | undefined;
+}
+
+/** What one attempt got back. @internal */
+interface Exchange {
+  response: Response;
+  /** The body as text. Empty for an event stream, whose body is left to read. */
+  text: string;
+  /** Stops the request. For an event stream: closes it. */
+  abort: () => void;
 }
 
 /**
@@ -131,6 +153,8 @@ export class NexaVoxa {
   readonly baseURL: string;
   readonly timeout: number;
   readonly maxRetries: number;
+  /** The `X-NexaVoxa-Version` sent on every request, or null to use the API key's version. */
+  readonly apiVersion: string | null;
   readonly #apiKey: string | null;
   readonly #defaultHeaders: HeadersInit;
   readonly #fetch: Fetch;
@@ -139,6 +163,10 @@ export class NexaVoxa {
   readonly calls: Calls;
   readonly campaigns: Campaigns;
   readonly phoneNumbers: PhoneNumbers;
+  readonly sipTrunks: SipTrunks;
+  readonly messages: Messages;
+  readonly contacts: Contacts;
+  readonly conversations: Conversations;
   readonly knowledgeBases: KnowledgeBases;
   readonly webhooks: Webhooks;
   readonly billing: Billing;
@@ -168,6 +196,10 @@ export class NexaVoxa {
     this.maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES;
     validateTimeout(this.timeout);
     validateRetries(this.maxRetries);
+    if (options.apiVersion !== undefined && options.apiVersion !== null) {
+      validateApiVersion(options.apiVersion);
+    }
+    this.apiVersion = options.apiVersion ?? null;
     this.#defaultHeaders = { ...(options.defaultHeaders ?? {}) };
 
     const fetchImpl = options.fetch ?? (globalThis.fetch as Fetch | undefined);
@@ -184,6 +216,10 @@ export class NexaVoxa {
     this.calls = new Calls(this);
     this.campaigns = new Campaigns(this);
     this.phoneNumbers = new PhoneNumbers(this);
+    this.sipTrunks = new SipTrunks(this);
+    this.messages = new Messages(this);
+    this.contacts = new Contacts(this);
+    this.conversations = new Conversations(this);
     this.knowledgeBases = new KnowledgeBases(this);
     this.webhooks = new Webhooks(this);
     this.billing = new Billing(this);
@@ -239,19 +275,29 @@ export class NexaVoxa {
     const operation: Operation = OPERATIONS[name];
     const fetchPage = async (query: object): Promise<APIResult<Page<Item, Body>>> => {
       const { data, response } = await this.#send<Body>(operation, { ...input, query });
-      const raw = data as unknown as { data?: unknown } | null;
-      if (raw === null || typeof raw !== "object" || !Array.isArray(raw.data)) {
+      const raw = data as unknown as Record<string, unknown> | null;
+      const list = (operation.list ? raw?.[operation.list] : raw) as { data?: unknown } | null;
+      if (
+        raw === null ||
+        typeof raw !== "object" ||
+        list === null ||
+        typeof list !== "object" ||
+        !Array.isArray(list.data)
+      ) {
         throw new APIResponseValidationError({
           status: response.status,
           body: data,
           headers: response.headers,
-          message: "Expected a list with a `data` array.",
+          message: operation.list
+            ? `Expected \`${operation.list}\` to be a list with a \`data\` array.`
+            : "Expected a list with a `data` array.",
         });
       }
       const page: Page<Item, Body> = new Page<Item, Body>({
         body: data,
         response,
         ...(operation.cursor ? { cursorField: operation.cursor } : {}),
+        ...(operation.list ? { listField: operation.list } : {}),
         fetchPage: (startingAfter) => fetchPage({ ...query, starting_after: startingAfter }),
       });
       return { data: page, response };
@@ -260,9 +306,69 @@ export class NexaVoxa {
   }
 
   /**
+   * @internal Opens a Server-Sent Events stream (a call's events). The promise settles once the
+   * API has answered; iterating the stream reads the events, and reconnects with
+   * `Last-Event-ID` when the connection drops before `endEvent`.
+   */
+  requestStream<Event extends { id?: unknown; event?: unknown }>(
+    name: OperationName,
+    input: RequestInput & { lastEventId?: string | null | undefined; endEvent: string },
+  ): EventStreamPromise<Event> {
+    const operation: Operation = OPERATIONS[name];
+    const options = input.options ?? {};
+    const open = async (lastEventId: string | null): Promise<StreamConnection> => {
+      const headers: HeadersInit = { ...(options.headers ?? {}) };
+      if (lastEventId !== null) headers["last-event-id"] = lastEventId;
+      const exchange = await this.#exchange(
+        operation,
+        { ...input, options: { ...options, headers } },
+        "text/event-stream",
+      );
+      const type = exchange.response.headers.get("content-type") ?? "";
+      if (!/^\s*text\/event-stream\b/i.test(type) || exchange.response.body === null) {
+        // Most likely something other than the API answered: show what it said.
+        let text = "";
+        try {
+          text = await exchange.response.text();
+        } catch {
+          // Nothing more to show.
+        } finally {
+          exchange.abort();
+        }
+        throw new APIResponseValidationError({
+          status: exchange.response.status,
+          body: text,
+          headers: exchange.response.headers,
+          message: "Expected an event stream (text/event-stream).",
+        });
+      }
+      return { response: exchange.response, abort: exchange.abort };
+    };
+    const maxRetries = options.maxRetries ?? this.maxRetries;
+    const first = (async (): Promise<APIResult<EventStream<Event>>> => {
+      if (input.lastEventId !== undefined && input.lastEventId !== null) {
+        validateHeaderValue("lastEventId", input.lastEventId);
+      }
+      const connection = await open(input.lastEventId ?? null);
+      const stream = new EventStream<Event>({
+        connection,
+        open,
+        endEvent: input.endEvent,
+        lastEventId: input.lastEventId ?? null,
+        maxReconnects: maxRetries,
+        signal: options.signal,
+        backoff,
+      });
+      return { data: stream, response: connection.response };
+    })();
+    return new EventStreamPromise<Event>(first);
+  }
+
+  /**
    * The URL of an operation, with its path parameters percent-encoded. An id that is empty,
    * whitespace only, `.` or `..` is refused with a `TypeError`: a URL resolves the dots as "this
-   * folder" and "the folder above", so the request would go to another endpoint.
+   * folder" and "the folder above", so the request would go to another endpoint. So is an id
+   * that would make the URL another operation's (`messages.get("opt-out-status")`).
    */
   buildURL(operation: Operation, params: Record<string, string | number> = {}, query?: object): string {
     const path = operation.path.replace(/\{([a-z_]+)\}/g, (_, name: string) => {
@@ -276,11 +382,26 @@ export class NexaVoxa {
       }
       return encodeURIComponent(text);
     });
+    if (path !== operation.path && STATIC_PATHS.has(`${operation.method} ${path}`)) {
+      throw new TypeError(
+        `${operation.method} ${operation.path}: the id would make this ${operation.method} ${path}, ` +
+          "which is another operation. Pass the object's real id.",
+      );
+    }
     const search = query ? encodeQuery(query as Record<string, QueryValue>) : "";
     return `${this.baseURL}${path}${search ? `?${search}` : ""}`;
   }
 
   async #send<T>(operation: Operation, input: RequestInput): Promise<APIResult<T>> {
+    const { response, text } = await this.#exchange(operation, input);
+    return { data: parseSuccess<T>(response, text), response };
+  }
+
+  /**
+   * Sends a request, with the retries {@link shouldRetry} allows, and returns the first success.
+   * With `stream` (the `Accept` of an event stream), a success's body is left unread.
+   */
+  async #exchange(operation: Operation, input: RequestInput, stream?: string): Promise<Exchange> {
     const options = input.options ?? {};
     const url = this.buildURL(operation, input.params, input.query);
     const maxRetries = options.maxRetries ?? this.maxRetries;
@@ -288,7 +409,7 @@ export class NexaVoxa {
     validateRetries(maxRetries);
     validateTimeout(timeout);
 
-    const headers = await this.#headers(operation, input, options);
+    const headers = await this.#headers(operation, input, options, stream);
     const body = encodeBody(input);
     const keyed = "idempotency-key" in headers;
     const size = bodySize(body);
@@ -299,10 +420,17 @@ export class NexaVoxa {
 
     for (let attempt = 0; ; attempt++) {
       const retriesLeft = maxRetries - attempt;
-      let response: Response;
-      let text: string;
+      let exchange: Exchange;
       try {
-        ({ response, text } = await this.#attempt(url, operation.method, headers, body, timeout, options.signal));
+        exchange = await this.#attempt(
+          url,
+          operation.method,
+          headers,
+          body,
+          timeout,
+          options.signal,
+          stream !== undefined,
+        );
       } catch (error) {
         if (error instanceof APIUserAbortError) throw error;
         const failure: AttemptFailure =
@@ -316,9 +444,8 @@ export class NexaVoxa {
         throw error;
       }
 
-      if (response.ok) {
-        return { data: parseSuccess<T>(response, text), response };
-      }
+      const { response, text } = exchange;
+      if (response.ok) return exchange;
 
       const parsed = parseJSON(text);
       const error = APIError.from({
@@ -345,7 +472,8 @@ export class NexaVoxa {
     body: BodyInit | undefined,
     timeout: number,
     signal: AbortSignal | undefined,
-  ): Promise<{ response: Response; text: string }> {
+    stream: boolean,
+  ): Promise<Exchange> {
     if (signal?.aborted) throw new APIUserAbortError(undefined, { cause: signal.reason });
     const controller = new AbortController();
     let timedOut = false;
@@ -358,13 +486,28 @@ export class NexaVoxa {
           }, timeout);
     const onAbort = () => controller.abort();
     signal?.addEventListener("abort", onAbort, { once: true });
+    const release = () => signal?.removeEventListener("abort", onAbort);
+    // An event stream that opened stays linked to `signal` until it is closed.
+    let open = false;
     try {
       const init: RequestInit = { method, headers, signal: controller.signal };
       if (body !== undefined) init.body = body;
       const response = await this.#fetch(url, init);
+      if (stream && response.ok) {
+        // The timeout covers the wait for the answer; the stream then runs as long as the call.
+        open = true;
+        return {
+          response,
+          text: "",
+          abort: () => {
+            release();
+            controller.abort();
+          },
+        };
+      }
       // The body is read inside the timeout too: a server that stalls mid-body times out.
       const text = response.status === 204 ? "" : await response.text();
-      return { response, text };
+      return { response, text, abort: () => controller.abort() };
     } catch (cause) {
       if (signal?.aborted) throw new APIUserAbortError(undefined, { cause });
       if (timedOut) {
@@ -373,7 +516,7 @@ export class NexaVoxa {
       throw new APIConnectionError(`Connection error: ${describe(cause)}`, { cause });
     } finally {
       if (timer !== undefined) clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
+      if (!open) release();
     }
   }
 
@@ -381,9 +524,13 @@ export class NexaVoxa {
     operation: Operation,
     input: RequestInput,
     options: RequestOptions,
+    accept = "application/json",
   ): Promise<Record<string, string>> {
-    const headers: Record<string, string> = { accept: "application/json" };
+    const headers: Record<string, string> = { accept };
     if (!isBrowser()) headers["user-agent"] = `nexavoxa-node/${VERSION}`;
+    const apiVersion = options.apiVersion ?? this.apiVersion;
+    if (options.apiVersion !== undefined) validateApiVersion(options.apiVersion);
+    if (apiVersion !== null) headers["x-nexavoxa-version"] = apiVersion;
     if (operation.auth) {
       if (this.#apiKey === null) {
         throw new NexaVoxaError(
@@ -422,12 +569,17 @@ export class NexaVoxa {
  *
  * - GET and DELETE: connection errors, timeouts, 408, 429, 500, 502, 503 and 504.
  * - POST and PATCH (writes, which carry an Idempotency-Key):
- *   - 429 and 503, which the API sends before acting, and a 409 `idempotency_in_progress`;
+ *   - 429 and 503, which the API sends before acting, and a 409 `idempotency_in_progress`
+ *     (the first request with the key is still running: the retry gets its answer);
  *   - a connection that could not be opened (the request never left);
  *   - a timeout or dropped connection, only when the key protects the request: it has one and
  *     its body is at most 1 MiB (the API ignores the key for a larger body);
- *   - never a 500, 502 or 504: the API does not keep an answer it failed to give against the
- *     key, so sending it again could do it twice.
+ *   - a 504 `agent_timeout` from a live call command, when the key protects it: the agent does
+ *     each command once, however often it is sent with the same key;
+ *   - never a 500, 502 or other 504: the write may have taken effect, and the API answers the
+ *     same key with a 409 `idempotency_result_unknown` instead of running it again;
+ *   - never any other 409, `idempotency_result_unknown` included: it is the caller's to check
+ *     whether the first request took effect, and to send it again with a new key if it did not.
  * - A write without a key (`calls.createBrowser`): only a connection that could not be opened,
  *   and a 429.
  * @internal
@@ -446,8 +598,16 @@ export function shouldRetry(
   if (failure.kind === "maybe-sent") return protectedByKey;
   if (!keyed) return failure.status === 429;
   if (failure.status === 429 || failure.status === 503) return true;
+  if (failure.status === 504) return failure.code === "agent_timeout" && protectedByKey;
   return failure.status === 409 && failure.code === "idempotency_in_progress" && protectedByKey;
 }
+
+/** `METHOD /path` of every operation whose path has no `{id}`: an id must not turn into one. */
+const STATIC_PATHS: ReadonlySet<string> = new Set(
+  Object.values(OPERATIONS as Record<string, Operation>)
+    .filter((o) => !o.path.includes("{"))
+    .map((o) => `${o.method} ${o.path}`),
+);
 
 /** Error codes of a connection that was never opened, so nothing was sent. */
 const NOT_SENT_CODES = new Set([
@@ -498,11 +658,23 @@ function validateRetries(maxRetries: number): void {
 }
 
 function validateIdempotencyKey(key: unknown): void {
-  if (typeof key !== "string" || key.trim() === "") {
-    throw new TypeError("idempotencyKey must be a non-blank string.");
+  validateHeaderValue("idempotencyKey", key);
+}
+
+function validateHeaderValue(name: string, value: unknown): void {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new TypeError(`${name} must be a non-blank string.`);
   }
-  if (!/^[\x20-\x7e]+$/.test(key)) {
-    throw new TypeError("idempotencyKey must be printable ASCII (it is sent as a header).");
+  if (!/^[\x20-\x7e]+$/.test(value)) {
+    throw new TypeError(`${name} must be printable ASCII (it is sent as a header).`);
+  }
+}
+
+function validateApiVersion(version: unknown): void {
+  if (typeof version !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(version)) {
+    throw new TypeError(
+      `apiVersion must be an API version, a date such as "2026-09-01": got ${JSON.stringify(version)}.`,
+    );
   }
 }
 

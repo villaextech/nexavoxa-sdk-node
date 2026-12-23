@@ -11,9 +11,14 @@ import type {
   CallListParams,
   CampaignListParams,
   CampaignResultListParams,
+  ContactListParams,
+  ConversationItemListParams,
+  ConversationListParams,
   DeliveryListParams,
   DocumentListParams,
   KnowledgeBaseListParams,
+  MessageListParams,
+  OptOutStatusParams,
   ReplyStatusParams,
   UsageParams,
   WebhookTestParams,
@@ -59,6 +64,18 @@ export type Checks = [
     SameKeys<
       WebhookTestParams,
       Query<"test_webhook_endpoint_v1_webhook_endpoints__endpoint_id__test_post">
+    >
+  >,
+  Assert<SameKeys<ContactListParams, Query<"list_contacts_v1_contacts_get">>>,
+  Assert<SameKeys<MessageListParams, Query<"list_messages_v1_messages_get">>>,
+  Assert<
+    SameKeys<OptOutStatusParams, Query<"get_opt_out_status_v1_messages_opt_out_status_get">>
+  >,
+  Assert<SameKeys<ConversationListParams, Query<"list_conversations_v1_conversations_get">>>,
+  Assert<
+    SameKeys<
+      ConversationItemListParams,
+      Query<"get_conversation_v1_conversations__conversation_id__get">
     >
   >,
 ];
